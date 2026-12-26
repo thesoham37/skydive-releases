@@ -4,6 +4,7 @@ import android.content.Context
 import com.soham.skydive.security.SecureTokenStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Top-level facade orchestrating the complete PocketPal AI engine integration:
@@ -39,11 +40,21 @@ class PocketPalIntegrationManager(
     val capabilityNotes: StateFlow<List<String>> = capabilityRegistry.notes
     val lastHandoffNote: StateFlow<String?> = modelManager.lastHandoffNote
 
+    init {
+        scope.launch {
+            healthMonitor.snapshot.collect {
+                provider.syncHealthFromMonitor()
+            }
+        }
+    }
+
     suspend fun reconnectAndRefresh(): PocketPalHealthSnapshot {
         val snap = healthMonitor.checkNow()
-        provider.refreshHealth()
+        provider.syncHealthFromMonitor()
         return snap
     }
+
+    fun diagnose(): PocketPalDiagnostics = provider.diagnose()
 
     fun startMonitoring() = healthMonitor.startForegroundMonitoring()
     fun stopMonitoring() = healthMonitor.stopMonitoring()
@@ -53,3 +64,19 @@ class PocketPalIntegrationManager(
         transport.shutdown()
     }
 }
+
+data class PocketPalDiagnostics(
+    val isAppInstalled: Boolean,
+    val endpointUrl: String,
+    val httpSupported: Boolean,
+    val hasApiKeyConfigured: Boolean,
+    val status: PocketPalConnectionStatus,
+    val loadedModelId: String?,
+    val latencyMs: Long?,
+    val textSupported: Boolean,
+    val imageSupportedOnApi: Boolean,
+    val audioSupportedOnApi: Boolean,
+    val nativeToolsSupportedOnApi: Boolean,
+    val detail: String,
+    val hint: String?,
+)

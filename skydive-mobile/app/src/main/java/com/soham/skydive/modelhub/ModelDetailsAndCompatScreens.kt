@@ -233,6 +233,56 @@ fun ModelDetailsScreen(
             }
         }
 
+        if (model.isLoadingDetails || model.availableFiles.isNotEmpty()) {
+            item(key = "file_picker") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, semantic.subtleBorder),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = if (model.isLoadingDetails) {
+                                "Loading exact GGUF file sizes & SHA-256…"
+                            } else {
+                                "Select GGUF Variant (${model.availableFiles.size} available)"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Storage owner: ${model.storageOwnerLabel}. Selecting one quantization avoids downloading the entire repository.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (model.availableFiles.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                model.availableFiles.take(12).forEach { file ->
+                                    val selected = model.selectedFilePath == file.relativePath
+                                    androidx.compose.material3.FilterChip(
+                                        selected = selected,
+                                        onClick = { actions.onSelectModelFile(model.modelKey, file.relativePath) },
+                                        label = {
+                                            val sizeLabel = if (file.sizeBytes > 0L) formatBytes(file.sizeBytes) else "size TBD"
+                                            val quant = file.quantization ?: file.displayName.take(18)
+                                            Text("$quant • $sizeLabel${if (file.hasPublisherSha256) " ✓" else ""}")
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "actions") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(

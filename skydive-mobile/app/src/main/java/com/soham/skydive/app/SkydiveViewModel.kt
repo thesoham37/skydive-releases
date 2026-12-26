@@ -173,6 +173,7 @@ class SkydiveViewModel(
     private val streamingMessage = MutableStateFlow<ChatMessageUi?>(null)
     private val memoryQueryFlow = MutableStateFlow("")
     private val discoveredModelsMap = ConcurrentHashMap<String, DiscoveredModel>()
+    private val selectedModelFileMap = ConcurrentHashMap<String, String>()
     private val proposalsById = ConcurrentHashMap<String, ActionProposal>()
     private val taskEventsMap = MutableStateFlow<Map<String, List<TaskEventUi>>>(emptyMap())
     private val conversationCountsMap = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -180,6 +181,9 @@ class SkydiveViewModel(
     private val recentErrors = MutableStateFlow<List<DiagnosticsErrorUi>>(emptyList())
     private val routeStack = MutableStateFlow(listOf(ModelHubRoute.DISCOVER))
     private val nextCursors = ConcurrentHashMap<String, String?>()
+
+    @Volatile
+    private var pendingVoiceTurn: Boolean = false
 
     @Volatile
     private var activeDraft: StreamingDraft? = null
@@ -645,12 +649,31 @@ class SkydiveViewModel(
     // SkydiveUiActions: Chat & Session
     // -------------------------------------------------------------------------
 
+    private fun effectiveActiveModelKey(): String? {
+        val pp = container.pocketPalManager.activeModel.value
+        val ppReady = container.pocketPalManager.healthSnapshot.value.status ==
+            com.soham.skydive.pocketpal.PocketPalConnectionStatus.CONNECTED_READY
+        if (ppReady && pp != null) return pp.id
+        return container.orchestrator.activeModelState.value.modelKey
+            ?: container.inferenceGateway.activeModelKey
+    }
+
+    private fun effectiveActiveModelLabel(modelKey: String?): String? {
+        if (modelKey == null) return null
+        val pp = container.pocketPalManager.activeModel.value
+        if (pp != null && pp.id == modelKey) return "PocketPal • ${pp.id}"
+        return latestInstalledEntities.firstOrNull { it.modelKey == modelKey }?.displayName ?: modelKey
+    }
+
     override fun onSendMessage(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        val isVoiceTurn = pendingVoiceTurn
+        pendingVoiceTurn = false
 
         viewModelScope.launch(Dispatchers.IO) {
-            val activeModelKey = container.orchestrator.activeModelState.value.modelKey
+            val activeModelKey = effectiveActiveModelKey()
+            val modelLabel = effectiveActiveModelLabel(activeModelKey)
             val convoId = activeConversationId.value ?: run {
                 val created = container.memoryRepository.createConversation(
                     title = clean.take(40),
@@ -668,8 +691,7 @@ class SkydiveViewModel(
                 modelKey = activeModelKey,
             )
 
-            // V2: Route unambiguous direct/multi-step commands to the hybrid autonomous executor
-            // (executes low-risk steps automatically; pauses for elevated/sensitive/external actions).
+            // 1. Fast path: unambiguous direct/multi-step commands run via AutonomousExecutor.
             val directPlanCheck = container.naturalLanguagePlanner.parseDirectMultiStepCommand(
                 instruction = clean,
                 taskId = "preview",
@@ -679,22 +701,79 @@ class SkydiveViewModel(
                 container.autonomousExecutor.submit(
                     instruction = clean,
                     executionMode = autonomousMode,
-                    fromVoice = _uiState.value.voiceTranscript.isNotBlank(),
+                    fromVoice = isVoiceTurn,
                 )
+                if (isVoiceTurn) {
+                    container.ttsController.speakIfOfflineAvailable("Working on ${clean.take(80)}.")
+                }
                 return@launch
             }
 
-            // Refuse fake AI responses when no real local model is loaded.
+            // Refuse fake AI responses when neither PocketPal nor Native GGUF model is loaded.
             if (!container.inferenceGateway.hasLoadedModel()) {
-                val msg = "No local model is loaded. Open Model Hub or import a .gguf file for open-ended AI chat, or try a direct command (e.g. \"open settings\", \"remember ...\", \"create task ...\", \"set alarm for 07:30\")."
+                val msg = "No AI model is loaded. Connect PocketPal AI (Settings → Local API server ON, disable Auto Offload/Load) or download/import a .gguf model in Model Hub."
                 recordError("NO_MODEL_LOADED", "session", msg)
                 showError(msg)
+                if (isVoiceTurn) {
+                    container.ttsController.speakIfOfflineAvailable("No AI model is loaded yet. Please connect PocketPal or load a local model.")
+                }
                 return@launch
             }
 
+            // 2. Provider-independent structured Agent Protocol v1 for action-oriented commands.
+            if (com.soham.skydive.agent.AgentProtocolParser.looksLikeActionRequest(clean)) {
+                val relevantMem = container.memoryRepository.searchMemory(clean, limit = 4)
+                    .joinToString("; ") { "${it.title}: ${it.content.take(120)}" }
+                OrbStateBridge.updateState(com.soham.skydive.session.OrbState.THINKING, "Planning agent actions…")
+                val planCheck = container.agentOrchestrator.planWithRepair(clean, relevantMem)
+                if (planCheck is com.soham.skydive.agent.AgentPlanParseResult.Valid) {
+                    val outcome = container.agentOrchestrator.executePlan(
+                        plan = planCheck.plan,
+                        executionMode = autonomousMode,
+                    )
+                    val replyText = when (outcome) {
+                        is com.soham.skydive.agent.AgentRunOutcome.Completed -> outcome.summary
+                        is com.soham.skydive.agent.AgentRunOutcome.Partial -> outcome.summary
+                        is com.soham.skydive.agent.AgentRunOutcome.NeedsConfirmation ->
+                            "${outcome.summary} Please confirm the sensitive action before I continue."
+                        is com.soham.skydive.agent.AgentRunOutcome.Failed ->
+                            "Could not complete action plan: ${outcome.message}"
+                        is com.soham.skydive.agent.AgentRunOutcome.Cancelled -> outcome.message
+                    }
+                    OrbStateBridge.updateState(
+                        when (outcome) {
+                            is com.soham.skydive.agent.AgentRunOutcome.Completed -> com.soham.skydive.session.OrbState.COMPLETED
+                            is com.soham.skydive.agent.AgentRunOutcome.NeedsConfirmation -> com.soham.skydive.session.OrbState.PAUSED
+                            is com.soham.skydive.agent.AgentRunOutcome.Failed -> com.soham.skydive.session.OrbState.ERROR
+                            else -> com.soham.skydive.session.OrbState.IDLE
+                        },
+                        replyText.take(80),
+                    )
+                    container.memoryRepository.appendMessage(
+                        conversationId = convoId,
+                        role = MessageRole.ASSISTANT,
+                        content = replyText,
+                        modelKey = activeModelKey,
+                    )
+                    publishMessagesWithProposals()
+                    if (isVoiceTurn) {
+                        container.ttsController.speakIfOfflineAvailable(replyText)
+                    }
+                    return@launch
+                }
+                // Fall through cleanly to normal conversational inference if not a valid action plan.
+            }
+
+            // 3. Normal streaming conversation via unified ProviderRouter (PocketPal PRIMARY / Native BACKUP).
+            val isPocketPalActive = container.pocketPalManager.healthSnapshot.value.status ==
+                com.soham.skydive.pocketpal.PocketPalConnectionStatus.CONNECTED_READY
             val profile = activeModelKey?.let { container.database.modelProfileDao().getByModelKey(it) }
             val contextLimit = profile?.contextLimitTokens ?: 2048
-            val outputLimit = profile?.outputLimitTokens ?: 512
+            val outputLimit = if (isPocketPalActive) {
+                (profile?.outputLimitTokens ?: 1024).coerceAtMost(com.soham.skydive.pocketpal.PocketPalConstants.SERVER_MAX_TOKENS_CAP)
+            } else {
+                profile?.outputLimitTokens ?: 512
+            }
             val recent = container.memoryRepository.getRecentMessages(convoId, limit = 24)
                 .filter { it.id != userMsg.id }
             val relevantMemory = container.memoryRepository.searchMemory(clean, limit = 6)
@@ -717,8 +796,9 @@ class SkydiveViewModel(
                 estimatedPromptTokens = assembled.estimatedPromptTokens,
             )
 
-            val modelLabel = latestInstalledEntities.firstOrNull { it.modelKey == activeModelKey }?.displayName
-                ?: activeModelKey
+            // Restore pendingVoiceTurn solely for this streaming reply so SessionEvent.Completed can speak it.
+            pendingVoiceTurn = isVoiceTurn
+
             activeDraft = StreamingDraft(
                 requestId = request.requestId,
                 conversationId = convoId,
@@ -736,6 +816,7 @@ class SkydiveViewModel(
 
             val result = container.sessionEngine.submitPrompt(request)
             if (result.isFailure) {
+                pendingVoiceTurn = false
                 activeDraft = null
                 streamingMessage.value = null
                 publishMessagesWithProposals()
@@ -747,6 +828,8 @@ class SkydiveViewModel(
     }
 
     override fun onStopSession() {
+        pendingVoiceTurn = false
+        container.ttsController.stopSpeakingImmediate()
         _hostEvents.tryEmit(SkydiveHostEvent.StopVoiceListening)
         container.autonomousExecutor.cancel()
         container.sessionEngine.stop("user_stop")
@@ -759,7 +842,7 @@ class SkydiveViewModel(
                     conversationId = draft.conversationId,
                     role = MessageRole.ASSISTANT,
                     content = draft.buffer.toString(),
-                    modelKey = container.orchestrator.activeModelState.value.modelKey,
+                    modelKey = effectiveActiveModelKey(),
                     ttftMs = draft.ttftMs,
                     tokensPerSec = draft.tokensPerSec,
                     isCancelled = true,
@@ -819,10 +902,13 @@ class SkydiveViewModel(
     fun onVoiceTranscriptReady(transcript: String) {
         val clean = transcript.trim()
         if (clean.isEmpty()) return
+        pendingVoiceTurn = true
         onSendMessage(clean)
     }
 
     override fun onStartVoiceCommand() {
+        // Lazily initialize offline-only Android TTS on first voice interaction.
+        container.ttsController.initialize()
         val desc = com.soham.skydive.voice.AndroidOnDeviceVoiceProvider.evaluateDescriptor(container.appContext)
         when (desc.status) {
             com.soham.skydive.capture.CapabilityStatus.REQUIRES_PERMISSION ->
@@ -1429,19 +1515,133 @@ class SkydiveViewModel(
         _hostEvents.tryEmit(SkydiveHostEvent.LaunchSafDocumentPicker)
     }
 
+    private fun pickBestDefaultGgufFile(discovered: DiscoveredModel): com.soham.skydive.discovery.DiscoveredFile? {
+        val ggufs = discovered.files.filter { it.relativePath.lowercase(Locale.US).endsWith(".gguf") }
+        if (ggufs.isEmpty()) return discovered.files.firstOrNull()
+        val chosenPath = selectedModelFileMap[discovered.modelKey]
+        if (chosenPath != null) {
+            ggufs.firstOrNull { it.relativePath == chosenPath }?.let { return it }
+        }
+        return ggufs.firstOrNull { it.quantization.equals("Q4_K_M", ignoreCase = true) }
+            ?: ggufs.firstOrNull { it.relativePath.contains("q4_k_m", ignoreCase = true) }
+            ?: ggufs.firstOrNull { it.relativePath.contains("q4_0", ignoreCase = true) || it.relativePath.contains("q4_k_s", ignoreCase = true) }
+            ?: ggufs.filter { it.sizeBytes > 0L }.minByOrNull { it.sizeBytes }
+            ?: ggufs.first()
+    }
+
+    private fun toDetailedCatalogUi(discovered: DiscoveredModel, verdict: CompatibilityVerdict, loading: Boolean = false): CatalogModelUi {
+        val base = discovered.toCatalogUi(verdict)
+        val bestFile = pickBestDefaultGgufFile(discovered)
+        if (bestFile != null) {
+            selectedModelFileMap.putIfAbsent(discovered.modelKey, bestFile.relativePath)
+        }
+        val selectedPath = bestFile?.relativePath
+        val selectedBytes = bestFile?.sizeBytes?.takeIf { it > 0L } ?: discovered.totalSizeBytes
+        val fileUis = discovered.files
+            .filter { it.relativePath.lowercase(Locale.US).endsWith(".gguf") || discovered.sourceType == ModelSourceType.LOCAL_SAF }
+            .map { f ->
+                com.soham.skydive.modelhub.CatalogFileUi(
+                    relativePath = f.relativePath,
+                    displayName = f.displayName,
+                    quantization = f.quantization,
+                    sizeBytes = f.sizeBytes,
+                    hasPublisherSha256 = f.sha256 != null,
+                )
+            }
+        return base.copy(
+            quantization = bestFile?.quantization ?: base.quantization,
+            totalSizeBytes = selectedBytes,
+            requiredStorageBytes = selectedBytes + InstallRequest.DEFAULT_STORAGE_RESERVE_BYTES,
+            availableFiles = fileUis,
+            selectedFilePath = selectedPath,
+            isLoadingDetails = loading,
+            storageOwnerLabel = "SKYDIVE Local Storage",
+        )
+    }
+
+    private suspend fun ensureFreshRemoteDetails(modelKey: String): DiscoveredModel? {
+        val existing = discoveredModelsMap[modelKey] ?: return null
+        if (existing.sourceType == ModelSourceType.LOCAL_SAF) return existing
+        val hasVerifiedSizes = existing.files.isNotEmpty() && existing.files.any { it.sizeBytes > 0L }
+        if (hasVerifiedSizes && existing.revisionPinned) return existing
+        val repoId = existing.repoId.ifBlank { return existing }
+        val detailsRes = container.modelDiscoveryService.getModelDetails(
+            repositoryId = existing.repositoryId,
+            repoId = repoId,
+            revision = existing.pinnedRevision.takeIf { existing.revisionPinned },
+        )
+        return when (detailsRes) {
+            is DiscoveryResult.Success -> {
+                val fresh = detailsRes.value
+                // Keep both keys pointing at fresh metadata if revision refined from unpinned -> SHA.
+                discoveredModelsMap[modelKey] = fresh
+                discoveredModelsMap[fresh.modelKey] = fresh
+                fresh
+            }
+            is DiscoveryResult.Failure -> existing
+        }
+    }
+
     override fun onSelectCatalogModel(modelKey: String) {
         val discovered = discoveredModelsMap[modelKey]
-        val catalog = _uiState.value.modelHubState.catalogModels.firstOrNull { it.modelKey == modelKey }
-            ?: discovered?.toCatalogUi(CompatibilityVerdict.CONDITIONAL)
-            ?: return
+        val initial = if (discovered != null) {
+            toDetailedCatalogUi(
+                discovered,
+                _uiState.value.modelHubState.catalogModels.firstOrNull { it.modelKey == modelKey }?.compatibilityVerdict
+                    ?: CompatibilityVerdict.CONDITIONAL,
+                loading = discovered.sourceType != ModelSourceType.LOCAL_SAF && discovered.files.none { it.sizeBytes > 0L },
+            )
+        } else {
+            _uiState.value.modelHubState.catalogModels.firstOrNull { it.modelKey == modelKey } ?: return
+        }
         _uiState.update { state ->
             state.copy(
-                modelHubState = state.modelHubState.copy(
-                    selectedModel = catalog,
-                ),
+                modelHubState = state.modelHubState.copy(selectedModel = initial),
             )
         }
         pushRoute(ModelHubRoute.MODEL_DETAILS)
+
+        if (discovered != null && discovered.sourceType != ModelSourceType.LOCAL_SAF) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val fresh = ensureFreshRemoteDetails(modelKey) ?: return@launch
+                val assessment = evaluateDiscoveredModel(fresh)
+                val detailedUi = toDetailedCatalogUi(fresh, assessment.verdict, loading = false)
+                _uiState.update { state ->
+                    if (state.modelHubState.selectedModel?.modelKey != modelKey) return@update state
+                    state.copy(
+                        modelHubState = state.modelHubState.copy(
+                            selectedModel = detailedUi,
+                            compatibilityAssessment = assessment,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onSelectModelFile(modelKey: String, relativePath: String) {
+        selectedModelFileMap[modelKey] = relativePath
+        val discovered = discoveredModelsMap[modelKey] ?: return
+        val assessment = evaluateDiscoveredModel(discovered)
+        val detailed = toDetailedCatalogUi(discovered, assessment.verdict, loading = false)
+        _uiState.update { state ->
+            val currentReview = state.modelHubState.installReview
+            val updatedReview = if (currentReview?.model?.modelKey == modelKey) {
+                currentReview.copy(
+                    model = detailed,
+                    downloadSizeBytes = detailed.totalSizeBytes,
+                    requiredFreeStorageBytes = detailed.requiredStorageBytes,
+                )
+            } else {
+                currentReview
+            }
+            state.copy(
+                modelHubState = state.modelHubState.copy(
+                    selectedModel = if (state.modelHubState.selectedModel?.modelKey == modelKey) detailed else state.modelHubState.selectedModel,
+                    installReview = updatedReview,
+                ),
+            )
+        }
     }
 
     override fun onOpenInPocketPal(modelKey: String) {
@@ -1451,9 +1651,7 @@ class SkydiveViewModel(
             return
         }
         val repoId = discovered.repoId.ifBlank { discovered.modelKey }
-        val ggufFile = discovered.files.firstOrNull {
-            it.relativePath.lowercase(Locale.US).endsWith(".gguf")
-        }?.relativePath?.substringAfterLast('/')
+        val ggufFile = pickBestDefaultGgufFile(discovered)?.relativePath?.substringAfterLast('/')
         onOpenModelInPocketPal(repoId = repoId, filename = ggufFile)
     }
 
@@ -1479,27 +1677,38 @@ class SkydiveViewModel(
 
     override fun onOpenInstallReview(modelKey: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val discovered = discoveredModelsMap[modelKey] ?: run {
+            val fresh = ensureFreshRemoteDetails(modelKey) ?: run {
                 showError("Model metadata not found for install review.")
                 return@launch
             }
-            val assessment = evaluateDiscoveredModel(discovered)
+            val selectedFile = pickBestDefaultGgufFile(fresh)
+            val downloadBytes = selectedFile?.sizeBytes?.takeIf { it > 0L } ?: fresh.totalSizeBytes
+            val assessment = evaluateDiscoveredModel(fresh)
             val freeBytes = container.modelRootStorage.getFreeSpaceBytes()
+            val detailedUi = toDetailedCatalogUi(fresh, assessment.verdict, loading = false)
             val review = InstallReviewUi(
-                model = discovered.toCatalogUi(assessment.verdict),
+                model = detailedUi,
                 compatibility = assessment,
-                downloadSizeBytes = discovered.totalSizeBytes,
-                requiredFreeStorageBytes = discovered.totalSizeBytes + InstallRequest.DEFAULT_STORAGE_RESERVE_BYTES,
+                downloadSizeBytes = downloadBytes,
+                requiredFreeStorageBytes = downloadBytes + InstallRequest.DEFAULT_STORAGE_RESERVE_BYTES,
                 availableStorageBytes = freeBytes,
                 wifiOnlyDefault = latestPrefs.wifiOnlyDefault,
                 allowMobileData = false,
                 licenseAccepted = false,
-                notes = discovered.warnings,
+                notes = buildList {
+                    if (selectedFile != null) {
+                        add("Selected file: ${selectedFile.displayName} (SKYDIVE Local Storage)")
+                    }
+                    if (fresh.warnings.isNotEmpty()) addAll(fresh.warnings)
+                    if (fresh.requiresAuth && !container.secureTokenStore.hasToken("hugging-face-hub")) {
+                        add("This repository is gated/private. Add an authorized Hugging Face token in Settings before downloading.")
+                    }
+                },
             )
             _uiState.update { state ->
                 state.copy(
                     modelHubState = state.modelHubState.copy(
-                        selectedModel = review.model,
+                        selectedModel = detailedUi,
                         compatibilityAssessment = assessment,
                         installReview = review,
                     ),
@@ -1546,6 +1755,18 @@ class SkydiveViewModel(
             return
         }
 
+        // Select ONLY the chosen single GGUF file when downloading from a multi-quant HF repo.
+        val chosenFile = if (discovered.sourceType == ModelSourceType.LOCAL_SAF) {
+            null
+        } else {
+            pickBestDefaultGgufFile(discovered)
+        }
+        val filesToInstall = if (chosenFile != null) listOf(chosenFile) else discovered.files
+        if (filesToInstall.isEmpty()) {
+            showError("No compatible .gguf file found in this repository.")
+            return
+        }
+
         val granted = buildSet {
             if (review.licenseAccepted) add(InstallApprovalGate.LICENSE_ACCEPTANCE)
             if (review.allowMobileData) add(InstallApprovalGate.MOBILE_DATA)
@@ -1565,11 +1786,11 @@ class SkydiveViewModel(
             requestedRevision = discovered.pinnedRevision,
             architecture = discovered.architecture,
             parameterCount = discovered.parameterCount,
-            format = discovered.format,
-            quantization = discovered.quantization,
+            format = chosenFile?.format ?: discovered.format,
+            quantization = chosenFile?.quantization ?: discovered.quantization,
             licenseId = discovered.licenseId,
             sourceUrl = discovered.sourceUrl,
-            files = discovered.files.map { f ->
+            files = filesToInstall.map { f ->
                 InstallFileSpec(
                     relativePath = f.relativePath,
                     downloadUrl = f.downloadUrl,
@@ -1578,6 +1799,11 @@ class SkydiveViewModel(
                     hashSource = f.hashSource,
                     localSafUri = f.localSafUri,
                     isRequired = f.isRequired,
+                    authTokenProvider = if (discovered.sourceType == ModelSourceType.HUGGING_FACE) {
+                        { container.secureTokenStore.getToken("hugging-face-hub") }
+                    } else {
+                        null
+                    },
                 )
             },
             approvals = InstallApprovalState(
@@ -2012,6 +2238,8 @@ class SkydiveViewModel(
 
             is SessionEvent.Completed -> {
                 val draft = activeDraft
+                val speakReply = pendingVoiceTurn
+                pendingVoiceTurn = false
                 activeDraft = null
                 streamingMessage.value = null
                 if (draft != null && event.fullText.isNotEmpty()) {
@@ -2020,12 +2248,15 @@ class SkydiveViewModel(
                             conversationId = draft.conversationId,
                             role = MessageRole.ASSISTANT,
                             content = event.fullText,
-                            modelKey = container.orchestrator.activeModelState.value.modelKey,
+                            modelKey = effectiveActiveModelKey(),
                             ttftMs = draft.ttftMs,
                             tokensPerSec = draft.tokensPerSec,
                             isCancelled = false,
                         )
                         publishMessagesWithProposals()
+                    }
+                    if (speakReply) {
+                        container.ttsController.speakIfOfflineAvailable(event.fullText)
                     }
                 } else {
                     publishMessagesWithProposals()
@@ -2034,6 +2265,7 @@ class SkydiveViewModel(
 
             is SessionEvent.Cancelled -> {
                 val draft = activeDraft
+                pendingVoiceTurn = false
                 activeDraft = null
                 streamingMessage.value = null
                 if (draft != null && draft.buffer.isNotEmpty()) {
@@ -2042,7 +2274,7 @@ class SkydiveViewModel(
                             conversationId = draft.conversationId,
                             role = MessageRole.ASSISTANT,
                             content = draft.buffer.toString(),
-                            modelKey = container.orchestrator.activeModelState.value.modelKey,
+                            modelKey = effectiveActiveModelKey(),
                             ttftMs = draft.ttftMs,
                             tokensPerSec = draft.tokensPerSec,
                             isCancelled = true,
@@ -2082,6 +2314,7 @@ class SkydiveViewModel(
             }
 
             is SessionEvent.ErrorOccurred -> {
+                pendingVoiceTurn = false
                 activeDraft = null
                 streamingMessage.value = null
                 publishMessagesWithProposals()
@@ -2100,6 +2333,12 @@ class SkydiveViewModel(
     private fun handleInstallEvent(event: InstallEvent) {
         when (event) {
             is InstallEvent.ProgressUpdated -> {
+                val remaining = (event.totalBytes - event.bytesDownloaded).coerceAtLeast(0L)
+                val etaSec = if (event.bytesPerSecond > 0L && event.totalBytes > 0L) {
+                    remaining / event.bytesPerSecond
+                } else {
+                    null
+                }
                 _uiState.update { state ->
                     val p = state.modelHubState.installProgress ?: return@update state
                     if (p.jobId != event.jobId) return@update state
@@ -2109,6 +2348,7 @@ class SkydiveViewModel(
                                 bytesDownloaded = event.bytesDownloaded,
                                 totalBytes = event.totalBytes,
                                 speedBytesPerSec = event.bytesPerSecond,
+                                etaSeconds = etaSec,
                             ),
                         ),
                     )

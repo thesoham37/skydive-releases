@@ -33,11 +33,40 @@ class PocketPalProvider(
 
     override val capabilities: StateFlow<ProviderCapabilities> = capabilityRegistry.activeCapabilities
 
+    /**
+     * Synchronizes [health] immediately with the latest [PocketPalHealthMonitor] snapshot.
+     * Prevents stale `DISCONNECTED` state between background health checks and inference requests.
+     */
+    fun syncHealthFromMonitor() {
+        _health.value = toProviderHealth(healthMonitor.snapshot.value)
+    }
+
     override suspend fun refreshHealth(): ProviderHealth {
         val snap = healthMonitor.checkNow()
         val mapped = toProviderHealth(snap)
         _health.value = mapped
         return mapped
+    }
+
+    fun diagnose(): PocketPalDiagnostics {
+        val snap = healthMonitor.snapshot.value
+        val cfg = connectionManager.config.value
+        val caps = capabilityRegistry.activeCapabilities.value
+        return PocketPalDiagnostics(
+            isAppInstalled = snap.isAppInstalled,
+            endpointUrl = cfg.baseUrl,
+            httpSupported = transport.isHttpSupported,
+            hasApiKeyConfigured = connectionManager.hasApiKey(),
+            status = snap.status,
+            loadedModelId = snap.loadedModel?.id,
+            latencyMs = snap.lastLatencyMs,
+            textSupported = caps.textGeneration.supported,
+            imageSupportedOnApi = caps.imageUnderstanding.supported,
+            audioSupportedOnApi = caps.audioInput.supported,
+            nativeToolsSupportedOnApi = caps.toolCallCompatible.supported,
+            detail = snap.detail,
+            hint = snap.troubleshootingHint,
+        )
     }
 
     override fun stream(request: ProviderInferenceRequest): Flow<ProviderStreamEvent> = flow {

@@ -478,6 +478,7 @@ class ModelInstaller(
                                 destinationFile = stagedFile,
                                 expectedSizeBytes = spec.expectedSizeBytes,
                                 expectedSha256 = spec.expectedSha256,
+                                authTokenProvider = spec.authTokenProvider,
                                 requireWifiOnly = request.approvals.requireWifiOnly && !request.approvals.allowMobileData,
                                 allowMobileData = request.approvals.allowMobileData,
                                 computeSha256WhileDownloading = true,

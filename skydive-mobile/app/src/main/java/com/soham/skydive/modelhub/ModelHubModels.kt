@@ -74,6 +74,14 @@ data class DiscoverFilterState(
         ).size
 }
 
+data class CatalogFileUi(
+    val relativePath: String,
+    val displayName: String,
+    val quantization: String? = null,
+    val sizeBytes: Long = 0L,
+    val hasPublisherSha256: Boolean = false,
+)
+
 data class CatalogModelUi(
     val modelKey: String,
     val publisher: String,
@@ -96,6 +104,10 @@ data class CatalogModelUi(
     val compatibilityVerdict: CompatibilityVerdict = CompatibilityVerdict.CONDITIONAL,
     val isInstalled: Boolean = false,
     val installedState: ModelState = ModelState.NOT_INSTALLED,
+    val availableFiles: List<CatalogFileUi> = emptyList(),
+    val selectedFilePath: String? = null,
+    val isLoadingDetails: Boolean = false,
+    val storageOwnerLabel: String = "SKYDIVE Local Storage",
 )
 
 enum class InstallStepStatus {
@@ -351,4 +363,5 @@ interface ModelHubActions {
     fun onRunBenchmark(modelKey: String?) {}
     fun onExportRedactedDiagnostics(redactedPayload: String) {}
     fun onOpenInPocketPal(modelKey: String) {}
+    fun onSelectModelFile(modelKey: String, relativePath: String) {}
 }

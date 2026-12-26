@@ -271,6 +271,16 @@ class SkydiveAppContainer(context: Context) : AutoCloseable {
         )
     }
 
+    // Provider-independent structured Agent Protocol v1 orchestrator (PocketPal primary / Native backup)
+    val agentOrchestrator: com.soham.skydive.agent.AgentOrchestrator by lazy {
+        com.soham.skydive.agent.AgentOrchestrator(
+            inferenceGateway = inferenceGateway,
+            actionBroker = actionBroker,
+            taskManager = taskManager,
+            memoryRepository = memoryRepository,
+        )
+    }
+
     // Flavor-isolated discovery & 12-step installer
     val flavorDiscoveryProvider: FlavorDiscoveryProvider by lazy {
         FlavorDiscoveryFactory.provider()

@@ -131,6 +131,7 @@ data class InstallFileSpec(
     val localSourceFile: File? = null,
     val localSafUri: String? = null,
     val isRequired: Boolean = true,
+    val authTokenProvider: (() -> String?)? = null,
 )
 
 data class InstallRequest(

@@ -1,6 +1,29 @@
 # SKYDIVE MOBILE Android APK Releases & Source
 
-## Latest: SKYDIVE MOBILE v0.3.1-alpha (`versionCode 4` — Hardened Release Build)
+## Latest: SKYDIVE MOBILE v0.4.0-alpha (`versionCode 5` — Master Repair & Autonomous AI Agent)
+
+- **[GitHub Release v0.4.0-alpha](https://github.com/thesoham37/skydive-releases/releases/tag/v0.4.0-alpha)**
+- **[Direct Download — Full Release APK (17.9 MiB, Recommended)](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.4.0-alpha-full-release.apk)**
+- **[Direct Download — Offline Release APK (17.7 MiB, Zero `INTERNET`)](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.4.0-alpha-offline-release.apk)**
+- **[Clean Source ZIP](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.4.0-alpha-source.zip)**
+- **[SHA256SUMS-v0.4.0-alpha.txt](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SHA256SUMS-v0.4.0-alpha.txt)**
+
+### Root Causes Fixed & New Capabilities in `v0.4.0-alpha`
+- **Model Downloading & Auth Fixed:** `ModelDetails` & `InstallReview` now fetch Hugging Face `?blobs=true` metadata for verified sizes/hashes, offer **single-file `.gguf` quantization selection** (auto-picking `Q4_K_M` / best fit instead of downloading an entire multi-quant repo), display live download ETA, keep storage ownership explicit (`SKYDIVE Local Storage`), and forward `authTokenProvider` through `ModelInstaller` for gated/private HF repos.
+- **PocketPal Sync & Model Identity Fixed:** `PocketPalProvider.health` now reactively syncs from `PocketPalHealthMonitor` (plus structured `PocketPalDiagnostics`), and Chat uses `effectiveActiveModelKey()` / `effectiveActiveModelLabel()` so PocketPal's loaded model shows accurately and respects the `2048` token cap.
+- **Provider-Independent Autonomous Agent Loop (`agent/`):** Added strict `AgentProtocolParser` (`schema_version: "1"`, 12 registered tools, shell-injection rejection, loop detection), `AgentOrchestrator` (1 controlled JSON repair retry, confirmation gating for sensitive/external actions, post-execution verification, durable memory summaries), and offline TTS responses on explicit `pendingVoiceTurn` (stops immediately on Stop/Cancel).
+- **Existing Floating ORB Preserved:** Appearance, animations, positioning, single-tap menu, and double-tap voice trigger remain intact.
+- **Hardened Release Build:** Non-debuggable, R8-shrunk, `lintVital` passed, 16 KB page-aligned, signed with `CN=Soham, O=SKYDIVE MOBILE` (`faf3c2e2...fb443` — upgrades `v0.3.1-alpha` directly in place).
+
+### Verification & Checksums (`v0.4.0-alpha`)
+- **Tests:** `offline` **81/81 passed** (17 classes), `full` **93/93 passed** (20 classes), `0` failures, `0` errors, `0` skipped
+- `SKYDIVE_MOBILE-v0.4.0-alpha-full-release.apk`: `f4fb5175acbcd68eac5d6729956ee75d22d5c470e9a6e06ade2e031d1ff74c80`
+- `SKYDIVE_MOBILE-v0.4.0-alpha-offline-release.apk`: `7ef07524c440cce094de0cc742d6caea9249968fdd8fcdcf1c527d8520449178`
+- `SKYDIVE_MOBILE-v0.4.0-alpha-source.zip`: `dd1d12ce10207d0f93378813f9071564897b91d6a0c964762f8d00f8e0518844`
+
+---
+
+## Previous: SKYDIVE MOBILE v0.3.1-alpha (`versionCode 4` — Hardened Release Build)
 
 - **[GitHub Release v0.3.1-alpha](https://github.com/thesoham37/skydive-releases/releases/tag/v0.3.1-alpha)**
 - **[Direct Download — Full Release APK (17.8 MiB, Recommended)](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.3.1-alpha-full-release.apk)**
