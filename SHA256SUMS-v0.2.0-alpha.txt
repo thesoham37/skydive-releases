@@ -1,0 +1,3 @@
+e45bd893a5620d527e344f58e521eea39f9e05aadeea6f8fd7a8f63464652794  SKYDIVE_MOBILE-v0.2.0-alpha-full-debug.apk
+7eac36edface21252c541dc93bcf3034692d33a2b1ea1efd9375db4c3e82550a  SKYDIVE_MOBILE-v0.2.0-alpha-offline-debug.apk
+e03105b3c3b16c7583e53ddf791167effe7a6f64c2787cfee3b30a144f4e8e62  SKYDIVE_MOBILE-v0.2.0-alpha-source.zip

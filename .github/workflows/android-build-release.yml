@@ -1,0 +1,153 @@
+name: Android Build, Test & Release
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'skydive-mobile/**'
+      - '.github/workflows/android-build-release.yml'
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'skydive-mobile/**'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional tag to publish a GitHub Release (e.g. v0.2.0-alpha)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: skydive-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: '21'
+  NDK_VERSION: '27.3.13750724'
+  CMAKE_VERSION: '3.31.6'
+  LLAMA_CPP_COMMIT: '7b923e60af99239b876f33c192b736623ab573cf'
+
+jobs:
+  build-test-release:
+    name: Build, Test, Validate & Publish SKYDIVE MOBILE
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: skydive-mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK, NDK & CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;27.3.13750724
+            cmake;3.31.6
+
+      - name: Checkout pinned llama.cpp source
+        run: |
+          mkdir -p third_party/llama.cpp
+          git -C third_party/llama.cpp init
+          git -C third_party/llama.cpp remote add origin https://github.com/ggml-org/llama.cpp.git
+          git -C third_party/llama.cpp fetch --depth 1 origin "${{ env.LLAMA_CPP_COMMIT }}"
+          git -C third_party/llama.cpp checkout --detach "${{ env.LLAMA_CPP_COMMIT }}"
+
+      - name: Setup Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure scripts are executable
+        run: chmod +x gradlew scripts/build_llama_android.sh
+
+      - name: Optional release signing keystore from GitHub Secrets
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SKYDIVE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/skydive-release.jks"
+            echo "SKYDIVE_KEYSTORE_PATH=$RUNNER_TEMP/skydive-release.jks" >> "$GITHUB_ENV"
+            echo "has_release_key=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_release_key=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build offline & full debug APKs
+        env:
+          SKYDIVE_KEYSTORE_PASSWORD: ${{ secrets.SKYDIVE_KEYSTORE_PASSWORD }}
+          SKYDIVE_KEY_ALIAS: ${{ secrets.SKYDIVE_KEY_ALIAS }}
+          SKYDIVE_KEY_PASSWORD: ${{ secrets.SKYDIVE_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleOfflineDebug :app:assembleFullDebug --console=plain --no-daemon
+
+      - name: Run unit & manifest contract tests (both flavors)
+        run: |
+          ./gradlew :app:testOfflineDebugUnitTest :app:testFullDebugUnitTest --console=plain --no-daemon
+
+      - name: Validate APKs, permissions, alignment & generate SHA-256 checksums
+        id: validate
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          OUT="$GITHUB_WORKSPACE/dist"
+          mkdir -p "$OUT"
+
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+          OFFLINE_APK="app/build/outputs/apk/offline/debug/app-offline-debug.apk"
+          FULL_APK="app/build/outputs/apk/full/debug/app-full-debug.apk"
+
+          # Verify strict offline isolation
+          if "$BUILD_TOOLS/aapt2" dump permissions "$OFFLINE_APK" | grep -q "android.permission.INTERNET"; then
+            echo "ERROR: offline APK contains INTERNET permission!" >&2
+            exit 1
+          fi
+          # Verify no AccessibilityService in either APK
+          for apk in "$OFFLINE_APK" "$FULL_APK"; do
+            if "$BUILD_TOOLS/aapt2" dump xmltree "$apk" --file AndroidManifest.xml | grep -q "AccessibilityService"; then
+              echo "ERROR: $apk declares AccessibilityService!" >&2
+              exit 1
+            fi
+            "$BUILD_TOOLS/apksigner" verify --verbose "$apk" | head -n 5
+            "$BUILD_TOOLS/zipalign" -c -P 16 4 "$apk"
+          done
+
+          cp "$OFFLINE_APK" "$OUT/SKYDIVE_MOBILE-v${VERSION_NAME}-offline-debug.apk"
+          cp "$FULL_APK" "$OUT/SKYDIVE_MOBILE-v${VERSION_NAME}-full-debug.apk"
+          (cd "$OUT" && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: skydive-mobile-v${{ steps.validate.outputs.version_name }}-apks
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on tag or manual dispatch
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          name: SKYDIVE MOBILE ${{ inputs.release_tag || github.ref_name }}
+          prerelease: true
+          generate_release_notes: true
+          files: dist/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

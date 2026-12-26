@@ -1,0 +1,12 @@
+<resources>
+    <color name="skydive_navy">#FF0B1221</color>
+    <color name="skydive_slate">#FF131F36</color>
+    <color name="skydive_sky">#FF38BDF8</color>
+    <color name="skydive_cyan">#FF22D3EE</color>
+    <color name="skydive_indigo">#FF6366F1</color>
+    <color name="skydive_surface_light">#FFF5F8FC</color>
+    <color name="skydive_surface_dark">#FF0B1221</color>
+    <color name="skydive_ink_light">#FF0F172A</color>
+    <color name="skydive_ink_dark">#FFE2E8F0</color>
+    <color name="ic_launcher_background">#FFFFFFFF</color>
+</resources>

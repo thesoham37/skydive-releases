@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">SKYDIVE MOBILE</string>
+    <string name="app_tagline">Local-first AI assistant</string>
+    <string name="notification_channel_orb_name">Floating Assistant Orb</string>
+    <string name="notification_channel_orb_description">Keeps the visible floating assistant orb active while enabled.</string>
+    <string name="notification_channel_downloads_name">Model Downloads</string>
+    <string name="notification_channel_downloads_description">Shows progress and controls for explicit model downloads.</string>
+    <string name="orb_content_description">SKYDIVE MOBILE floating orb</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_open_app">Open App</string>
+</resources>

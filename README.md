@@ -1,34 +1,40 @@
-# SKYDIVE MOBILE Android APK Releases
+# SKYDIVE MOBILE Android APK Releases & Source
 
-## Latest: SKYDIVE MOBILE v0.1.0-alpha (`llama.cpp` + `GGUF`)
+## Latest: SKYDIVE MOBILE v0.2.0-alpha (`versionCode 2` — V2 Upgrade)
 
-Direct HTTPS downloads:
+- **[GitHub Release v0.2.0-alpha](https://github.com/thesoham37/skydive-releases/releases/tag/v0.2.0-alpha)**
+- **[Download SKYDIVE_MOBILE-v0.2.0-alpha-full-debug.apk](https://github.com/thesoham37/skydive-releases/releases/download/v0.2.0-alpha/SKYDIVE_MOBILE-v0.2.0-alpha-full-debug.apk)** (36M — recommended; direct Hugging Face discovery, resumable downloads, autonomous assistant, on-device voice)
+- **[Download SKYDIVE_MOBILE-v0.2.0-alpha-offline-debug.apk](https://github.com/thesoham37/skydive-releases/releases/download/v0.2.0-alpha/SKYDIVE_MOBILE-v0.2.0-alpha-offline-debug.apk)** (35M — strictly zero `INTERNET` / `ACCESS_NETWORK_STATE`; local SAF `.gguf` import + on-device voice)
+- **[Direct raw fallback — full APK](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.2.0-alpha-full-debug.apk)**
+- **[Direct raw fallback — offline APK](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.2.0-alpha-offline-debug.apk)**
+- **[Clean V2 Source ZIP](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.2.0-alpha-source.zip)** (732 KiB)
+- **[SHA256SUMS-v0.2.0-alpha.txt](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SHA256SUMS-v0.2.0-alpha.txt)**
 
-- **[Download SKYDIVE_MOBILE-v0.1.0-alpha-full-debug.apk](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.1.0-alpha-full-debug.apk)** (35.2 MiB — recommended for Model Hub discovery & resumable downloads)
-- **[Download SKYDIVE_MOBILE-v0.1.0-alpha-offline-debug.apk](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.1.0-alpha-offline-debug.apk)** (34.8 MiB — strictly zero `INTERNET` permission; local SAF `.gguf` import only)
-- **[Download SKYDIVE_MOBILE-v0.1.0-alpha-source.zip](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.1.0-alpha-source.zip)** (688 KiB — clean reproducible source & docs)
-- **[Download SHA256SUMS.txt](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SHA256SUMS.txt)**
+### What's New in V2 (`0.2.0-alpha`)
+- **Hybrid Autonomous Execution:** Multi-step `NaturalLanguagePlanner` + `AutonomousExecutor` integrated with `TaskManager`, `MemoryRepository`, `ActionBroker`, and local `llama.cpp` inference. Runs ordinary low-risk steps automatically while pausing for explicit user approval on elevated/sensitive/external actions (`share`, `email`, `open_url`, manual handoff). Full Pause/Resume/Cancel + live step progress card.
+- **Floating Orb & On-Device Voice Upgrade:** Single tap opens a compact floating interaction menu (`Assistant`, `Voice command`, `Stop active command`, `Dismiss orb`); double tap immediately launches on-device voice input (`IDLE → LISTENING → TRANSCRIBING → UNDERSTANDING → PLANNING → EXECUTING → COMPLETED`) with live RMS waveform animation and zero silent audio upload (`SpeechRecognizer.createOnDeviceSpeechRecognizer`, API 31+).
+- **Direct Hugging Face Integration:** Public ungated GGUF models auto-browse immediately in `full` flavor with **zero auth token required**, mobile-friendly quick-filter chips (`SmolLM2`, `Qwen2.5`, `Gemma`, `Llama-3.2`, `Phi-3`, `TinyLlama`), explicit `private`/`gated` detection, and optional Android Keystore-encrypted HF token storage.
+- **9-Stage Auto-Install Pipeline:** `DISCOVER → INSPECT → COMPATIBILITY → DOWNLOAD → VERIFY → INSTALL → CONFIGURE → TEST → ACTIVATE` mapped cleanly onto the 12-step transactional `ModelInstaller`, with automatic model activation upon verified `READY` status.
+- **GitHub Actions CI/CD:** Automated checkout, pinned `llama.cpp v1.2.0`, Gradle build, unit/manifest contract tests, `aapt2`/`apksigner`/`zipalign` verification, artifact upload, and versioned GitHub Release publication ([.github/workflows/android-build-release.yml](.github/workflows/android-build-release.yml)).
+- **Android 11+ `<queries>`:** Added narrow intent visibility declarations resolving V1 `QueryPermissionsNeeded` lint warnings.
 
-### Build Details
-- **Packages:** `com.soham.skydive` (`full`) / `com.soham.skydive.offline` (`offline`)
-- **Version:** `0.1.0-alpha` (`versionCode 1`)
-- **Min / Target Android:** API 26 (Android 8.0) / API 35 (Android 15)
-- **Native Runtime:** Pinned `llama.cpp v1.2.0` (`7b923e60af99239b876f33c192b736623ab573cf`, MIT license) — `arm64-v8a` & `x86_64`, 16 KB ELF page-aligned
-- **Verification:** `offline` `65/65` unit tests, `full` `74/74` unit tests, Android Lint `0` errors / `0` fatals, v2 debug-signed, `zipalign -c -P 16 4` OK
-- **Policy:** Zero `AccessibilityService`, zero `RECORD_AUDIO`, zero `CAMERA`, zero telemetry, zero hardcoded secrets, zero fake AI replies
-- **SHA-256:**
-  - `SKYDIVE_MOBILE-v0.1.0-alpha-full-debug.apk`: `b531db8bb08518739355a36b6b3e350cbec447074293f8fd3190e68b309f8d02`
-  - `SKYDIVE_MOBILE-v0.1.0-alpha-offline-debug.apk`: `fdb8ed98b19ffde0a4d6bc41759abe44e6f19476bad78339e77aa5a766162375`
-  - `SKYDIVE_MOBILE-v0.1.0-alpha-source.zip`: `88b2b66da47956534871e7bed88923f23359d2e8ae8ac2531867ea804a832364`
-
-> **Install note:** Debug-signed alpha builds for sideload testing (primary target: Redmi 13 5G). On Android, allow **"Install unknown apps"** for your browser/file manager when opening the downloaded APK. No `.gguf` weights are bundled — import a compact quantized `.gguf` model via SAF (or Model Hub in `full`) for real local inference. On-device benchmarks are not yet measured (build VM has no physical device/emulator).
+### V2 Verification & Signing Compatibility
+- **Packages:** `com.soham.skydive` (`full`) / `com.soham.skydive.offline` (`offline`), `versionCode = 2`, `minSdk = 26`, `targetSdk = 35`
+- **Signing cert SHA-256 (identical to v0.1.0-alpha — seamless in-place upgrade):** `5c8d91f9a700623cad77a0cea9d9f0f9bd8852c0ca74a64f245e13f1fba52912`
+- **Tests:** `offline` **71/71 passed** (15 classes), `full` **80/80 passed** (17 classes), `0` failures, `0` errors, `0` skipped
+- **16 KB Alignment:** `zipalign -c -P 16 4` OK on both APKs
+- **SHA-256 Checksums:**
+  - `SKYDIVE_MOBILE-v0.2.0-alpha-full-debug.apk`: `e45bd893a5620d527e344f58e521eea39f9e05aadeea6f8fd7a8f63464652794`
+  - `SKYDIVE_MOBILE-v0.2.0-alpha-offline-debug.apk`: `7eac36edface21252c541dc93bcf3034692d33a2b1ea1efd9375db4c3e82550a`
+  - `SKYDIVE_MOBILE-v0.2.0-alpha-source.zip`: `e03105b3c3b16c7583e53ddf791167effe7a6f64c2787cfee3b30a144f4e8e62`
 
 ---
 
-## Previous Build: SKYDIVE v0.1.0-alpha (`LiteRT-LM`)
+## Previous: SKYDIVE MOBILE v0.1.0-alpha (`llama.cpp` + `GGUF`)
+- **[Download SKYDIVE_MOBILE-v0.1.0-alpha-full-debug.apk](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.1.0-alpha-full-debug.apk)** (SHA-256 `b531db8bb08518739355a36b6b3e350cbec447074293f8fd3190e68b309f8d02`)
+- **[Download SKYDIVE_MOBILE-v0.1.0-alpha-offline-debug.apk](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.1.0-alpha-offline-debug.apk)** (SHA-256 `fdb8ed98b19ffde0a4d6bc41759abe44e6f19476bad78339e77aa5a766162375`)
+- **[SKYDIVE_MOBILE-v0.1.0-alpha-source.zip](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.1.0-alpha-source.zip)**
+- **[SHA256SUMS.txt](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SHA256SUMS.txt)**
 
-- **[Download SKYDIVE-v0.1.0-alpha-debug.apk](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE-v0.1.0-alpha-debug.apk)** (~70 MB)
-- **Package:** `com.skydive.assistant` | **Version:** `0.1.0-alpha` (`versionCode 1`)
-- **SHA-256:** `82dc0451d8bc133453bb558036cebd41dd2efd2433d56b37bd168c97715c125a`
-- **Native ABIs (LiteRT-LM 0.11.0):** `arm64-v8a`, `x86_64`
-- **Unit Tests:** 74/74 passing
+## Earlier: SKYDIVE v0.1.0-alpha (`LiteRT-LM`)
+- **[Download SKYDIVE-v0.1.0-alpha-debug.apk](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE-v0.1.0-alpha-debug.apk)** (`com.skydive.assistant`, SHA-256 `82dc0451d8bc133453bb558036cebd41dd2efd2433d56b37bd168c97715c125a`)
