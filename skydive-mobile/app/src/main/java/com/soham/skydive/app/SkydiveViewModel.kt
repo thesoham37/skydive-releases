@@ -1439,6 +1439,126 @@ class SkydiveViewModel(
         }
     }
 
+    override fun onSelectCategory(category: com.soham.skydive.marketplace.ModelCategory) {
+        _uiState.update { state ->
+            state.copy(
+                modelHubState = state.modelHubState.copy(
+                    selectedCategory = category,
+                    filterState = state.modelHubState.filterState.copy(query = category.defaultSearchQuery),
+                ),
+            )
+        }
+        onSearchSubmit(category.defaultSearchQuery)
+    }
+
+    private fun classifyUniversal(model: DiscoveredModel): com.soham.skydive.marketplace.UniversalCompatibilityResult {
+        val profile = container.deviceProfiler.snapshot()
+        val freeBytes = container.modelRootStorage.getFreeSpaceBytes()
+        val hasToken = container.secureTokenStore.hasToken("hugging-face-hub")
+        val activeRuntimes = buildSet {
+            if (container.llamaCppRuntime.checkAvailability().isAvailable) {
+                add("llama-cpp-gguf")
+            }
+        }
+        return com.soham.skydive.marketplace.UniversalCompatibilityClassifier.classify(
+            model = model,
+            availableRamBytes = profile.availableRamBytes,
+            totalRamBytes = profile.totalRamBytes,
+            freeStorageBytes = freeBytes,
+            supportedAbis = profile.supportedAbis,
+            hasHuggingFaceToken = hasToken,
+            activeRuntimeIds = activeRuntimes,
+        )
+    }
+
+    override fun onOneClickInstall(modelKey: String) {
+        if (!VariantConfig.SUPPORTS_RESUMABLE_DOWNLOAD) {
+            showError("Offline build has zero INTERNET permission. Import a local .gguf file via SAF.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            showSnackbar("Inspecting model repository & checking device fit…")
+            val fresh = ensureFreshRemoteDetails(modelKey) ?: run {
+                showError("Could not load repository metadata for installation.")
+                return@launch
+            }
+            val uResult = classifyUniversal(fresh)
+            if (!uResult.canOneClickInstall) {
+                showError("${uResult.status.label}: ${uResult.explanation}")
+                onSelectCatalogModel(fresh.modelKey)
+                return@launch
+            }
+
+            // Pre-select the best compatible mobile quantization automatically.
+            uResult.recommendedFile?.let { best ->
+                selectedModelFileMap[fresh.modelKey] = best.relativePath
+            }
+
+            val licenseAssessment = com.soham.skydive.security.LicensePolicy.classify(fresh.licenseId)
+            val needsUserConfirm = uResult.requiresSubstantialStorageConfirm ||
+                licenseAssessment.requiresExplicitAcceptance ||
+                fresh.requiresAuth
+
+            if (needsUserConfirm) {
+                onOpenInstallReview(fresh.modelKey)
+                return@launch
+            }
+
+            // Safe, permissive, fits live RAM & storage under threshold -> full automated install!
+            val chosenFile = uResult.recommendedFile ?: pickBestDefaultGgufFile(fresh)
+            if (chosenFile == null) {
+                onOpenInstallReview(fresh.modelKey)
+                return@launch
+            }
+
+            val profile = container.deviceProfiler.snapshot()
+            val req = InstallRequest(
+                jobId = "job-${UUID.randomUUID().toString().take(12)}",
+                modelKey = fresh.modelKey,
+                repositoryId = fresh.repositoryId,
+                sourceType = fresh.sourceType,
+                publisher = fresh.publisher,
+                displayName = fresh.displayName,
+                repoId = fresh.repoId,
+                requestedRevision = fresh.pinnedRevision,
+                architecture = fresh.architecture,
+                parameterCount = fresh.parameterCount,
+                format = chosenFile.format,
+                quantization = chosenFile.quantization,
+                licenseId = fresh.licenseId,
+                sourceUrl = fresh.sourceUrl,
+                files = listOf(
+                    InstallFileSpec(
+                        relativePath = chosenFile.relativePath,
+                        downloadUrl = chosenFile.downloadUrl,
+                        expectedSizeBytes = chosenFile.sizeBytes,
+                        expectedSha256 = chosenFile.sha256,
+                        hashSource = chosenFile.hashSource,
+                        isRequired = true,
+                        authTokenProvider = if (fresh.sourceType == ModelSourceType.HUGGING_FACE) {
+                            { container.secureTokenStore.getToken("hugging-face-hub") }
+                        } else {
+                            null
+                        },
+                    ),
+                ),
+                approvals = InstallApprovalState(
+                    grantedGates = setOf(InstallApprovalGate.LICENSE_ACCEPTANCE),
+                    requireWifiOnly = latestPrefs.wifiOnlyDefault,
+                ),
+                preflightContext = DevicePreflightContext(
+                    supportedAbis = profile.supportedAbis,
+                    availableMemoryBytes = profile.availableRamBytes,
+                    totalMemoryBytes = profile.totalRamBytes,
+                    ramClassLabel = profile.ramClass.name,
+                    cpuCoreCount = profile.cpuCores,
+                    availableRuntimes = container.availableRuntimeCandidates(),
+                ),
+            )
+            startInstall(req, fresh)
+        }
+    }
+
     override fun onSearchSubmit(query: String) {
         if (!VariantConfig.SUPPORTS_REMOTE_DISCOVERY) {
             _uiState.update { state ->
@@ -1454,6 +1574,7 @@ class SkydiveViewModel(
 
         activeSearchJob?.cancel()
         activeSearchJob = viewModelScope.launch(Dispatchers.IO) {
+            val category = _uiState.value.modelHubState.selectedCategory
             _uiState.update { state ->
                 state.copy(
                     modelHubState = state.modelHubState.copy(
@@ -1468,7 +1589,7 @@ class SkydiveViewModel(
                 val result = container.modelDiscoveryService.search(
                     query = DiscoveryQuery(
                         query = query.trim(),
-                        formatFilter = "gguf",
+                        formatFilter = category.hfFilter,
                         maxSizeBytes = maxSize,
                     ),
                 )
@@ -1478,11 +1599,23 @@ class SkydiveViewModel(
 
                 val catalogItems = result.models.map { model ->
                     val verdict = evaluateDiscoveredModel(model).verdict
-                    model.toCatalogUi(verdict)
+                    val uResult = classifyUniversal(model)
+                    val rtLabel = uResult.runtimeId
+                        ?.let { com.soham.skydive.marketplace.UniversalRuntimeRegistry.find(it)?.displayName }
+                        ?: "No active Android runtime"
+                    model.toCatalogUi(verdict).copy(
+                        universalStatus = uResult.status,
+                        universalExplanation = uResult.explanation,
+                        targetRuntimeLabel = rtLabel,
+                        canOneClickInstall = uResult.canOneClickInstall,
+                        quantization = uResult.recommendedFile?.quantization ?: model.quantization,
+                        totalSizeBytes = uResult.estimatedDownloadBytes.takeIf { it > 0L } ?: model.totalSizeBytes,
+                        estimatedRamBytes = uResult.estimatedRamBytes,
+                    )
                 }
                 val notice = when {
                     result.warnings.isNotEmpty() -> result.warnings.joinToString(" • ")
-                    catalogItems.isEmpty() -> "No matching GGUF models returned by enabled repositories."
+                    catalogItems.isEmpty() -> "No matching ${category.label} models returned by Hugging Face Hub."
                     else -> null
                 }
                 _uiState.update { state ->

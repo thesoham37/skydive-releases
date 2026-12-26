@@ -1,6 +1,29 @@
 # SKYDIVE MOBILE Android APK Releases & Source
 
-## Latest: SKYDIVE MOBILE v0.4.0-alpha (`versionCode 5` — Master Repair & Autonomous AI Agent)
+## Latest: SKYDIVE MOBILE v0.5.0-alpha (`versionCode 6` — One-Click Universal Model Installer & Marketplace)
+
+- **[GitHub Release v0.5.0-alpha](https://github.com/thesoham37/skydive-releases/releases/tag/v0.5.0-alpha)**
+- **[Direct Download — Full Release APK (17.9 MiB, Recommended)](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.5.0-alpha-full-release.apk)**
+- **[Direct Download — Offline Release APK (17.7 MiB, Zero `INTERNET`)](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.5.0-alpha-offline-release.apk)**
+- **[Clean Source ZIP](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.5.0-alpha-source.zip)**
+- **[SHA256SUMS-v0.5.0-alpha.txt](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SHA256SUMS-v0.5.0-alpha.txt)**
+
+### What's New in `v0.5.0-alpha`
+- **Universal 15-Category Hugging Face Marketplace:** Search across `Language`, `Reasoning`, `Coding`, `Vision`, `OCR`, `Audio / Speech`, `Video`, `Image Gen`, `Audio Gen`, `Embedding`, `Reranking`, `Classification`, `Translation`, `Scientific`, and `All` using real Hugging Face `pipeline_tag` / `filter` hints.
+- **8-State Universal Compatibility Classifier:** Classifies every repo honestly into `Ready to install`, `Needs runtime` (ONNX/LiteRT-LM/LiteRT), `Needs conversion` (safetensors/PyTorch), `Hardware limit`, `Too much RAM`, `Missing deps` (e.g. VLM `mmproj`), `Gated / Private`, or `Unsupported`.
+- **One-Click `Download & Install`:** Automatically fetches fresh `?blobs=true` metadata, picks the best mobile quantization (`Q4_K_M` → `Q4_K_S` → `Q4_0` → smallest fit), checks live RAM/storage/ABI/license, and either starts the full 12-step installer immediately (safe permissive models under `250 MiB`) or opens the pre-filled confirmation sheet (substantial downloads/licenses).
+- **Modular Runtime Registry & Capability Router (`marketplace/`):** Honestly distinguishes bundled `llama.cpp v1.2.0` + external `PocketPal AI` (text-only) from planned `LiteRT-LM`, `LiteRT`, and `ONNX Runtime Mobile` adapters. Safe non-executable extension support (`onnx`, `tflite`, `task`) added to `PathSafetyValidator` (executables remain blocked).
+- **Floating ORB & Signing Preserved:** Existing ORB untouched; signed with the exact same RSA-2048 release certificate (`faf3c2e2...fb443`) for seamless in-place upgrade from `v0.3.1-alpha` / `v0.4.0-alpha`.
+
+### Verification & Checksums (`v0.5.0-alpha`)
+- **Tests:** `offline` **85/85 passed** (18 classes), `full` **97/97 passed** (21 classes), `0` failures, `0` errors, `0` skipped
+- `SKYDIVE_MOBILE-v0.5.0-alpha-full-release.apk`: `929bc428df26b42c43c210a5eb77e2c6cf5f1f9559f943ee1be60a479a6fd075`
+- `SKYDIVE_MOBILE-v0.5.0-alpha-offline-release.apk`: `7a544657a0e2c1ec9b79424f92548b13cf032750155ba13e153c2bb783f75e5d`
+- `SKYDIVE_MOBILE-v0.5.0-alpha-source.zip`: `0632098055f9e728a82e3dc48b6313a688690d98fa6b2bb14bc35cb86be06d0c`
+
+---
+
+## Previous: SKYDIVE MOBILE v0.4.0-alpha (`versionCode 5` — Master Repair & Autonomous AI Agent)
 
 - **[GitHub Release v0.4.0-alpha](https://github.com/thesoham37/skydive-releases/releases/tag/v0.4.0-alpha)**
 - **[Direct Download — Full Release APK (17.9 MiB, Recommended)](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.4.0-alpha-full-release.apk)**

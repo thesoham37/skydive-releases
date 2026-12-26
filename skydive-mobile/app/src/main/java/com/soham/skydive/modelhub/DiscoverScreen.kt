@@ -215,8 +215,25 @@ fun DiscoverScreen(
                     shape = RoundedCornerShape(16.dp),
                 )
 
-                // V2 quick mobile-friendly Hugging Face GGUF family chips (no auth required for public repos)
+                // Universal Model Marketplace — 15 Hugging Face categories
                 if (!state.isOfflineFlavor) {
+                    Text(
+                        text = state.runtimeSummaryLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        com.soham.skydive.marketplace.ModelCategory.entries.forEach { category ->
+                            FilterChip(
+                                selected = state.selectedCategory == category,
+                                onClick = { actions.onSelectCategory(category) },
+                                label = { Text(category.label) },
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -321,7 +338,7 @@ fun DiscoverScreen(
                     model = model,
                     onOpenDetails = { actions.onSelectCatalogModel(model.modelKey) },
                     onOpenCompatibility = { actions.onOpenCompatibility(model.modelKey) },
-                    onOpenInstallReview = { actions.onOpenInstallReview(model.modelKey) },
+                    onOneClickInstall = { actions.onOneClickInstall(model.modelKey) },
                 )
             }
         }
@@ -361,13 +378,17 @@ private fun CatalogModelCard(
     model: CatalogModelUi,
     onOpenDetails: () -> Unit,
     onOpenCompatibility: () -> Unit,
-    onOpenInstallReview: () -> Unit,
+    onOneClickInstall: () -> Unit,
 ) {
     val semantic = SkydiveThemeTokens.colors
-    val (compatColor, compatBg) = when (model.compatibilityVerdict) {
-        CompatibilityVerdict.COMPATIBLE -> semantic.emerald to semantic.emeraldContainer
-        CompatibilityVerdict.CONDITIONAL -> semantic.amber to semantic.amberContainer
-        CompatibilityVerdict.INCOMPATIBLE -> semantic.coral to semantic.coralContainer
+    val (compatColor, compatBg) = when (model.universalStatus) {
+        com.soham.skydive.marketplace.UniversalCompatibilityStatus.READY_TO_INSTALL ->
+            semantic.emerald to semantic.emeraldContainer
+        com.soham.skydive.marketplace.UniversalCompatibilityStatus.INSTALLABLE_WITH_RUNTIME,
+        com.soham.skydive.marketplace.UniversalCompatibilityStatus.REQUIRES_CONVERSION,
+        com.soham.skydive.marketplace.UniversalCompatibilityStatus.GATED_OR_PRIVATE,
+        -> semantic.amber to semantic.amberContainer
+        else -> semantic.coral to semantic.coralContainer
     }
 
     Surface(
@@ -398,7 +419,7 @@ private fun CatalogModelCard(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 StatusPill(
-                    text = model.compatibilityVerdict.label,
+                    text = model.universalStatus.label,
                     contentColor = compatColor,
                     containerColor = compatBg,
                 )
@@ -406,7 +427,7 @@ private fun CatalogModelCard(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = model.summaryPlainText,
+                text = model.universalExplanation.ifBlank { model.summaryPlainText },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -430,21 +451,25 @@ private fun CatalogModelCard(
                         containerColor = semantic.indigoContainer,
                     )
                 }
-                StatusPill(
-                    text = formatBytes(model.totalSizeBytes),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                )
-                StatusPill(
-                    text = "RAM ~${formatBytes(model.estimatedRamBytes)}",
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                )
+                if (model.totalSizeBytes > 0L) {
+                    StatusPill(
+                        text = formatBytes(model.totalSizeBytes),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                }
+                if (model.estimatedRamBytes > 0L) {
+                    StatusPill(
+                        text = "RAM ~${formatBytes(model.estimatedRamBytes)}",
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "rev ${model.pinnedRevision.take(12)} • ${model.licenseId ?: "License unspecified"} • ${model.confidenceLabel}",
+                text = "${model.targetRuntimeLabel} • ${model.licenseId ?: "License unspecified"} • ${model.confidenceLabel}",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -458,21 +483,28 @@ private fun CatalogModelCard(
                 OutlinedButton(
                     onClick = onOpenCompatibility,
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(0.9f)
                         .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text("Check Fit", maxLines = 1)
                 }
                 Button(
-                    onClick = onOpenInstallReview,
-                    enabled = !model.isInstalled,
+                    onClick = onOneClickInstall,
+                    enabled = !model.isInstalled && model.canOneClickInstall,
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1.3f)
                         .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text(if (model.isInstalled) "Installed" else "Review Install", maxLines = 1)
+                    Text(
+                        text = when {
+                            model.isInstalled -> "Installed"
+                            model.canOneClickInstall -> "Download & Install"
+                            else -> model.universalStatus.label
+                        },
+                        maxLines = 1,
+                    )
                 }
             }
         }

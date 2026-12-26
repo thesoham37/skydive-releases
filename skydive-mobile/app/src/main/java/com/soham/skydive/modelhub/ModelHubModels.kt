@@ -108,6 +108,11 @@ data class CatalogModelUi(
     val selectedFilePath: String? = null,
     val isLoadingDetails: Boolean = false,
     val storageOwnerLabel: String = "SKYDIVE Local Storage",
+    val universalStatus: com.soham.skydive.marketplace.UniversalCompatibilityStatus =
+        com.soham.skydive.marketplace.UniversalCompatibilityStatus.READY_TO_INSTALL,
+    val universalExplanation: String = "",
+    val targetRuntimeLabel: String = "llama.cpp (GGUF)",
+    val canOneClickInstall: Boolean = true,
 )
 
 enum class InstallStepStatus {
@@ -316,9 +321,11 @@ data class ModelHubUiState(
     val currentRoute: ModelHubRoute = ModelHubRoute.DISCOVER,
     val isOfflineFlavor: Boolean = true,
     val isSearching: Boolean = false,
+    val selectedCategory: com.soham.skydive.marketplace.ModelCategory = com.soham.skydive.marketplace.ModelCategory.LANGUAGE,
+    val runtimeSummaryLine: String = com.soham.skydive.marketplace.UniversalRuntimeRegistry.summaryLine(),
     val filterState: DiscoverFilterState = DiscoverFilterState(),
     val availableTasks: List<String> = listOf("chat", "coding", "reasoning", "summarization"),
-    val availableFormats: List<String> = listOf("GGUF"),
+    val availableFormats: List<String> = listOf("GGUF", "ONNX", "LiteRT-LM", "LiteRT", "Safetensors"),
     val availableSizeBands: List<String> = listOf("<1 GB", "1-3 GB", "3-6 GB", ">6 GB"),
     val availableQuants: List<String> = listOf("Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"),
     val availableLicenses: List<String> = listOf("Apache-2.0", "MIT", "Gemma", "Llama"),
@@ -338,11 +345,13 @@ interface ModelHubActions {
     fun onNavigate(route: ModelHubRoute) {}
     fun onBack() {}
     fun onUpdateFilter(filter: DiscoverFilterState) {}
+    fun onSelectCategory(category: com.soham.skydive.marketplace.ModelCategory) {}
     fun onSearchSubmit(query: String) {}
     fun onImportGgufSaf() {}
     fun onSelectCatalogModel(modelKey: String) {}
     fun onOpenCompatibility(modelKey: String) {}
     fun onOpenInstallReview(modelKey: String) {}
+    fun onOneClickInstall(modelKey: String) {}
     fun onToggleAllowMobileData(allow: Boolean) {}
     fun onToggleLicenseAccepted(accepted: Boolean) {}
     fun onConfirmInstall(modelKey: String) {}

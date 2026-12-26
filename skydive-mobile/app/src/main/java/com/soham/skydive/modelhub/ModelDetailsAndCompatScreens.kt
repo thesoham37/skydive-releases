@@ -299,14 +299,21 @@ fun ModelDetailsScreen(
                         Text("Compatibility", maxLines = 1)
                     }
                     Button(
-                        onClick = { actions.onOpenInstallReview(model.modelKey) },
-                        enabled = !model.isInstalled,
+                        onClick = { actions.onOneClickInstall(model.modelKey) },
+                        enabled = !model.isInstalled && model.canOneClickInstall,
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.3f)
                             .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(14.dp),
                     ) {
-                        Text(if (model.isInstalled) "Installed" else "Install Review", maxLines = 1)
+                        Text(
+                            text = when {
+                                model.isInstalled -> "Installed"
+                                model.canOneClickInstall -> "Download & Install"
+                                else -> model.universalStatus.label
+                            },
+                            maxLines = 1,
+                        )
                     }
                 }
                 if (model.adapterType == com.soham.skydive.storage.AdapterType.HUGGING_FACE) {

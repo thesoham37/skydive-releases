@@ -42,9 +42,10 @@
 -dontwarn org.openjsse.**
 -dontwarn javax.annotation.**
 
-# Keep PocketPal, Agent & Action DTOs used with kotlinx.serialization / JSON
+# Keep PocketPal, Agent, Marketplace & Action DTOs used with kotlinx.serialization / JSON
 -keep class com.soham.skydive.pocketpal.** { *; }
 -keep class com.soham.skydive.agent.** { *; }
+-keep class com.soham.skydive.marketplace.** { *; }
 -keep class com.soham.skydive.actions.** { *; }
 
 # Keep stack trace line numbers clean without exposing debuggable flag
