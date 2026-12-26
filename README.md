@@ -1,6 +1,28 @@
 # SKYDIVE MOBILE Android APK Releases & Source
 
-## Latest: SKYDIVE MOBILE v0.3.0-alpha (`versionCode 3` — PocketPal AI Primary Engine Integration)
+## Latest: SKYDIVE MOBILE v0.3.1-alpha (`versionCode 4` — Hardened Release Build)
+
+- **[GitHub Release v0.3.1-alpha](https://github.com/thesoham37/skydive-releases/releases/tag/v0.3.1-alpha)**
+- **[Direct Download — Full Release APK (17.8 MiB, Recommended)](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.3.1-alpha-full-release.apk)**
+- **[Direct Download — Offline Release APK (17.7 MiB, Zero `INTERNET`)](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.3.1-alpha-offline-release.apk)**
+- **[Clean Source ZIP (785 KiB)](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.3.1-alpha-source.zip)**
+- **[SHA256SUMS-v0.3.1-alpha.txt](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SHA256SUMS-v0.3.1-alpha.txt)**
+
+### What Changed in `v0.3.1-alpha` (Fixes Debug/"Risk Data" Warning Triggers)
+- **Non-debuggable release build:** `android:debuggable` removed completely (previously `true` in debug APKs).
+- **Proper RSA-2048 release signature:** Signed with dedicated certificate `CN=Soham, OU=Mobile, O=SKYDIVE MOBILE, L=India, ST=India, C=IN` (SHA-256: `faf3c2e2c5a05d040181779640c3669d2030b81e5fe08af4807cd737549fb443`) instead of the publicly known `CN=Android Debug` test key.
+- **R8 Minification & Resource Shrinking:** APK size cut in half (**35.4 MiB → 17.8 MiB**), with `lintVitalOfflineRelease` & `lintVitalFullRelease` passing cleanly.
+- **Stripped debug/tooling exported activities:** `androidx.compose.ui.tooling.PreviewActivity` and `androidx.activity.ComponentActivity` removed from the APK; only `MainActivity` is exported.
+- **First-time upgrade note:** Because the signing key changed from `CN=Android Debug` to our proper release key, **uninstall the previous debug build once** before installing `v0.3.1-alpha`.
+
+### SHA-256 Checksums (`v0.3.1-alpha`)
+- `SKYDIVE_MOBILE-v0.3.1-alpha-full-release.apk`: `3846a9d78504d3774d9777d7ab65f0e9862fa67bc089e27d398e295d7ac27535`
+- `SKYDIVE_MOBILE-v0.3.1-alpha-offline-release.apk`: `8831b9f20128b11174ab89b56f5705c68403198ec26108f139cc1eca82622b19`
+- `SKYDIVE_MOBILE-v0.3.1-alpha-source.zip`: `880b3cd828ad65512e174ec93a48f3199b98ff1f4e3388ba93c3ef3f1ff3fdc0`
+
+---
+
+## Previous: SKYDIVE MOBILE v0.3.0-alpha (`versionCode 3` — PocketPal AI Primary Engine Integration, Debug)
 
 - **[GitHub Release v0.3.0-alpha](https://github.com/thesoham37/skydive-releases/releases/tag/v0.3.0-alpha)**
 - **[Download SKYDIVE_MOBILE-v0.3.0-alpha-full-debug.apk](https://github.com/thesoham37/skydive-releases/releases/download/v0.3.0-alpha/SKYDIVE_MOBILE-v0.3.0-alpha-full-debug.apk)** (35.4 MiB — recommended; PocketPal AI primary engine + direct HF + Screen Perception + Voice + native `llama.cpp` backup)

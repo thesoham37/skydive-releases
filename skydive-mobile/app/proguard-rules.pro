@@ -28,3 +28,24 @@
 # Keep Room generated database implementations
 -keep class * extends androidx.room.RoomDatabase
 -dontwarn androidx.room.paging.**
+
+# Keep AndroidX WorkManager worker classes instantiated by reflection
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
+# OkHttp optional platform warnings (full flavor only)
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+-dontwarn javax.annotation.**
+
+# Keep PocketPal & Action DTOs used with kotlinx.serialization / JSON
+-keep class com.soham.skydive.pocketpal.** { *; }
+-keep class com.soham.skydive.actions.** { *; }
+
+# Keep stack trace line numbers clean without exposing debuggable flag
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
