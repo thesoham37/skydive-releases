@@ -1,6 +1,36 @@
 # SKYDIVE MOBILE Android APK Releases & Source
 
-## Latest: SKYDIVE MOBILE v0.2.0-alpha (`versionCode 2` — V2 Upgrade)
+## Latest: SKYDIVE MOBILE v0.3.0-alpha (`versionCode 3` — PocketPal AI Primary Engine Integration)
+
+- **[GitHub Release v0.3.0-alpha](https://github.com/thesoham37/skydive-releases/releases/tag/v0.3.0-alpha)**
+- **[Download SKYDIVE_MOBILE-v0.3.0-alpha-full-debug.apk](https://github.com/thesoham37/skydive-releases/releases/download/v0.3.0-alpha/SKYDIVE_MOBILE-v0.3.0-alpha-full-debug.apk)** (35.4 MiB — recommended; PocketPal AI primary engine + direct HF + Screen Perception + Voice + native `llama.cpp` backup)
+- **[Download SKYDIVE_MOBILE-v0.3.0-alpha-offline-debug.apk](https://github.com/thesoham37/skydive-releases/releases/download/v0.3.0-alpha/SKYDIVE_MOBILE-v0.3.0-alpha-offline-debug.apk)** (35.0 MiB — strictly zero `INTERNET` / `ACCESS_NETWORK_STATE` / `okhttp3`; local SAF `.gguf` + Screen Perception + on-device Voice)
+- **[Direct raw fallback — full APK](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.3.0-alpha-full-debug.apk)**
+- **[Direct raw fallback — offline APK](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.3.0-alpha-offline-debug.apk)**
+- **[Clean V3 Source ZIP](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SKYDIVE_MOBILE-v0.3.0-alpha-source.zip)** (785 KiB)
+- **[SHA256SUMS-v0.3.0-alpha.txt](https://raw.githubusercontent.com/thesoham37/skydive-releases/main/SHA256SUMS-v0.3.0-alpha.txt)**
+
+### What's New in `v0.3.0-alpha` (PocketPal AI Primary Engine)
+- **PocketPal AI (`com.pocketpalai`, verified `v1.25.1` API) Primary Engine Layer:** `PocketPalIntegrationManager`, `PocketPalConnectionManager`, `PocketPalModelManager`, `PocketPalCapabilityRegistry`, `PocketPalHealthMonitor`, `PocketPalInferenceBridge`, and `PocketPalProvider`. Persistent pooled OkHttp SSE client (`full` flavor only; loopback-only `127.0.0.1`/`localhost` HTTP via `network_security_config.xml`), Android Keystore-encrypted optional API key, zero `Origin` header, `max_tokens` clamped to `2048`, separate `reasoning_content` parsing, and official `pocketpal://hub/run?repo_id=...&filename=...&source=skydive` deep link handoff.
+- **Unified `InferenceProvider` & Controlled-Failover `ProviderRouter`:** Routes through `PocketPalProvider` (PRIMARY), fails over to `NativeInferenceProvider` (`llama.cpp`, BACKUP) when ready and modality-compatible, keeps `FutureCompatibleProvider` extensible, and **never** silently downgrades vision/audio requests to a text-only provider.
+- **SAIE Orchestrator & Multimodal Gateway:** `SaieOrchestrator`, `RouterBackedInferenceGateway`, and `SkydiveMultimodalGateway` enforcing modality checks before dispatch.
+- **Screen Perception (`MediaProjection` FGS):** `ScreenPerceptionEngine` + `ScreenCaptureService` (`foregroundServiceType="mediaProjection"`), per-session consent, 1 fps adaptive downscaled luma-fingerprint dedupe, volatile RAM only, Start/Pause/Resume/Stop controls, and persistent visible status pill.
+- **Offline TTS & UI Wiring:** `AndroidOfflineTtsController` (prefers offline voices only), PocketPal/Active Provider status strip with `Sync` and `Screen ON` in Chat, image-attach capability check button, PocketPal Primary Engine card in Settings, and **Open in PocketPal AI Hub** button on Hugging Face model detail cards.
+- **Honest PocketPal API Limitation:** Official PocketPal `v1.25.1` Local API Server (`GET /v1/models`, `POST /v1/chat/completions`) is text-only and rejects images, audio, and OpenAI `tools` with `HTTP 400`. Disable **Auto Offload/Load** in PocketPal Settings so Android backgrounding doesn't trigger `503 no_model`.
+
+### `v0.3.0-alpha` Verification & Signing Compatibility
+- **Packages:** `com.soham.skydive` (`full`) / `com.soham.skydive.offline` (`offline`), `versionCode = 3`, `minSdk = 26`, `targetSdk = 35`
+- **Signing cert SHA-256 (identical to v0.1.0-alpha & v0.2.0-alpha — seamless in-place upgrade):** `5c8d91f9a700623cad77a0cea9d9f0f9bd8852c0ca74a64f245e13f1fba52912`
+- **Tests:** `offline` **76/76 passed** (16 classes), `full` **88/88 passed** (19 classes; incl. `PocketPalAndProviderRouterTest` 5/5 & `FullPocketPalTransportTest` 3/3), `0` failures, `0` errors, `0` skipped
+- **Lint & Alignment:** `lintOfflineDebug` **0 errors** (95 warnings); `zipalign -c -P 16 4` OK; zero `AccessibilityService` / `CAMERA` in either flavor; zero `INTERNET` / `okhttp3` in `offline`
+- **SHA-256 Checksums:**
+  - `SKYDIVE_MOBILE-v0.3.0-alpha-full-debug.apk`: `6ca742cc499ea25cde382da885bf47b311e01e269ab05c3e1cd4b54497157796`
+  - `SKYDIVE_MOBILE-v0.3.0-alpha-offline-debug.apk`: `307bf504b0933b3db68875570ee2d937a7009e9e338a138e32d617dd246b2a18`
+  - `SKYDIVE_MOBILE-v0.3.0-alpha-source.zip`: `9629d5e993d73ff98b022bae2a932cfcc58c0ccab69fb16e7d7ea9d38b88f46f`
+
+---
+
+## Previous: SKYDIVE MOBILE v0.2.0-alpha (`versionCode 2` — V2 Upgrade)
 
 - **[GitHub Release v0.2.0-alpha](https://github.com/thesoham37/skydive-releases/releases/tag/v0.2.0-alpha)**
 - **[Download SKYDIVE_MOBILE-v0.2.0-alpha-full-debug.apk](https://github.com/thesoham37/skydive-releases/releases/download/v0.2.0-alpha/SKYDIVE_MOBILE-v0.2.0-alpha-full-debug.apk)** (36M — recommended; direct Hugging Face discovery, resumable downloads, autonomous assistant, on-device voice)

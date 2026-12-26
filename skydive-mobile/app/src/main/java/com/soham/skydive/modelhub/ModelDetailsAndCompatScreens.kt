@@ -234,28 +234,41 @@ fun ModelDetailsScreen(
         }
 
         item(key = "actions") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
-                    onClick = { actions.onOpenCompatibility(model.modelKey) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(14.dp),
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Compatibility", maxLines = 1)
+                    OutlinedButton(
+                        onClick = { actions.onOpenCompatibility(model.modelKey) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("Compatibility", maxLines = 1)
+                    }
+                    Button(
+                        onClick = { actions.onOpenInstallReview(model.modelKey) },
+                        enabled = !model.isInstalled,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text(if (model.isInstalled) "Installed" else "Install Review", maxLines = 1)
+                    }
                 }
-                Button(
-                    onClick = { actions.onOpenInstallReview(model.modelKey) },
-                    enabled = !model.isInstalled,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Text(if (model.isInstalled) "Installed" else "Install Review", maxLines = 1)
+                if (model.adapterType == com.soham.skydive.storage.AdapterType.HUGGING_FACE) {
+                    OutlinedButton(
+                        onClick = { actions.onOpenInPocketPal(model.modelKey) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("Open in PocketPal AI Hub (Primary Engine)", maxLines = 1)
+                    }
                 }
             }
         }

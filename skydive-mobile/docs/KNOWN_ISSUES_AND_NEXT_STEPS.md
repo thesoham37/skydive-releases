@@ -39,6 +39,12 @@ This document lists verified environment, runtime, testing, and scope limitation
 - **Process-death recovery for `ModelInstallWorker`:** Unit-tested at the `ModelInstaller` layer (`10/10`), but Android OS process kill + WorkManager resume has not yet been tested end-to-end.
 - **2GB physical-RAM validation:** Scheduler enforces `1` heavyweight resident model on `RAM_2GB`, but real 2GB-constrained hardware/emulator testing has not been performed. **Do not claim 2GB LLM compatibility until verified.**
 - **Fault-injection matrix on device:** Airplane-mode verification, low-storage failure mid-download, corrupted `.gguf` header handling via SAF, and rapid repeated Stop taps during active native decode still need on-device verification.
+- **PocketPal AI (`com.pocketpalai`, verified against `v1.25.1` source/docs):**
+  - The official Local API Server (`GET /v1/models`, `POST /v1/chat/completions`, default `http://127.0.0.1:8080`, max tokens hard-capped at `2048`) is **text-only** and explicitly rejects images, audio, non-text content parts, and OpenAI `tools` with `HTTP 400`.
+  - SKYDIVE honestly marks image, audio, and native tool-calling as `UNSUPPORTED` on the PocketPal HTTP adapter and never silently downgrades multimodal requests.
+  - Because Android backgrounds PocketPal when SKYDIVE is open, users must disable **Auto Offload/Load** in PocketPal Settings so PocketPal does not return `503 no_model`.
+  - PocketPal's private storage is never accessed; model download/loading uses explicit user-assisted handoff via `pocketpal://hub/run?repo_id=...&filename=...&source=skydive` followed by automatic reconnect.
+  - Live end-to-end round-trip testing against a real PocketPal Android install has **not** yet been executed (no device/emulator in build VM).
 
 ---
 

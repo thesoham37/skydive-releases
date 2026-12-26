@@ -14,13 +14,25 @@
     <!-- V2 explicit user-initiated on-device voice input (never records silently; never uploads audio). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Explicit per-session screen capture permission (Android 14/15 compliant; user consent per session). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
     <!--
-      Android 11+ package visibility for narrow official ActionBroker intents and on-device speech.
-      Zero AccessibilityService or broad QUERY_ALL_PACKAGES used.
+      Android 11+ package visibility for PocketPal AI handoff, narrow official ActionBroker intents,
+      on-device speech, and offline TTS. Zero AccessibilityService or broad QUERY_ALL_PACKAGES used.
     -->
     <queries>
+        <package android:name="com.pocketpalai" />
+        <package android:name="com.pocketpalai.e2e" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="pocketpal" android:host="hub" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -78,6 +90,12 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled visible floating assistant status orb with explicit dismiss control" />
         </service>
+
+        <service
+            android:name=".perception.ScreenCaptureService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
     </application>
 

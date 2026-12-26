@@ -100,6 +100,60 @@ fun ChatScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
 
+        // Compact PocketPal AI / Active Provider status strip
+        val pp = uiState.pocketPalStatus
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(
+                1.dp,
+                when {
+                    pp.status == com.soham.skydive.pocketpal.PocketPalConnectionStatus.CONNECTED_READY -> semantic.emerald.copy(alpha = 0.5f)
+                    pp.isUsingFallback -> semantic.amber.copy(alpha = 0.5f)
+                    else -> semantic.subtleBorder
+                },
+            ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatusPill(
+                    text = if (pp.isUsingFallback) "${pp.activeProviderLabel} (Backup)" else pp.activeProviderLabel,
+                    contentColor = when {
+                        pp.status == com.soham.skydive.pocketpal.PocketPalConnectionStatus.CONNECTED_READY -> semantic.emerald
+                        pp.isUsingFallback -> semantic.amber
+                        else -> semantic.sky
+                    },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                )
+                Text(
+                    text = pp.loadedModelId ?: pp.status.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                androidx.compose.material3.TextButton(onClick = actions::onRefreshPocketPal) {
+                    Text("Sync", style = MaterialTheme.typography.labelSmall)
+                }
+                if (uiState.screenCaptureActive) {
+                    StatusPill(
+                        text = "Screen ON",
+                        contentColor = semantic.coral,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    )
+                }
+            }
+        }
+
         // Messages area
         LazyColumn(
             state = listState,
@@ -235,11 +289,11 @@ fun ChatScreen(
                         }
                     },
                     modifier = Modifier
-                        .size(50.dp)
+                        .size(46.dp)
                         .semantics {
                             contentDescription = if (uiState.isVoiceListening) "Stop voice input" else "Start on-device voice command"
                         },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = if (uiState.isVoiceListening) semantic.coral else semantic.skyContainer,
                         contentColor = if (uiState.isVoiceListening) Color.White else semantic.sky,
@@ -248,6 +302,21 @@ fun ChatScreen(
                     Icon(
                         imageVector = if (uiState.isVoiceListening) Icons.Rounded.Stop else androidx.compose.material.icons.Icons.Rounded.Mic,
                         contentDescription = if (uiState.isVoiceListening) "Stop listening" else "Voice",
+                    )
+                }
+
+                androidx.compose.material3.IconButton(
+                    onClick = actions::onPickImageForAnalysis,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .semantics {
+                            contentDescription = "Attach image for capability-checked analysis"
+                        },
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Rounded.Add,
+                        contentDescription = "Attach image",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 

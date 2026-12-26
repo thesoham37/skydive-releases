@@ -116,6 +116,34 @@ fun DiscoverScreen(
             }
         }
 
+        // PocketPal AI — Primary Model Engine Banner
+        item(key = "pocketpal_primary_banner") {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, semantic.sky.copy(alpha = 0.45f)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "PocketPal AI — Primary Model Engine",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Download & load any compatible model in PocketPal (disable Auto Offload/Load & enable Local API server on port 8080). SKYDIVE connects automatically; Native llama.cpp stays ready as backup.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
         // Prominent SAF Import GGUF CTA
         item(key = "saf_import_cta") {
             Surface(

@@ -444,11 +444,167 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = semantic.subtleBorder)
                 Spacer(modifier = Modifier.height(10.dp))
-                FutureCapabilityRow(
-                    icon = Icons.Rounded.ScreenshotMonitor,
-                    title = "Screen Understanding",
-                    subtitle = "Planned — not active in v0.2.0-alpha",
+
+                // PocketPal AI — PRIMARY Model & Inference Engine
+                val pp = settings.pocketPal
+                var hostDraft by remember(pp.host) { mutableStateOf(pp.host) }
+                var portDraft by remember(pp.port) { mutableStateOf(pp.port.toString()) }
+                var apiKeyDraft by remember { mutableStateOf("") }
+                Text(
+                    text = "PocketPal AI — Primary Engine",
+                    style = MaterialTheme.typography.titleSmall,
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                StatusPill(
+                    text = pp.status.label + (pp.lastLatencyMs?.let { " • ${it}ms" } ?: ""),
+                    contentColor = when (pp.status) {
+                        com.soham.skydive.pocketpal.PocketPalConnectionStatus.CONNECTED_READY -> semantic.emerald
+                        com.soham.skydive.pocketpal.PocketPalConnectionStatus.CONNECTED_NO_MODEL,
+                        com.soham.skydive.pocketpal.PocketPalConnectionStatus.AUTH_REQUIRED,
+                        -> semantic.amber
+                        else -> semantic.coral
+                    },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                )
+                Text(
+                    text = buildString {
+                        append(pp.statusDetail)
+                        if (pp.loadedModelId != null) append(" • Model: ${pp.loadedModelId}")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                pp.troubleshootingHint?.let { hint ->
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = semantic.amber,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = actions::onRefreshPocketPal,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Reconnect") }
+                    OutlinedButton(
+                        onClick = actions::onOpenPocketPalApp,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Open PocketPal") }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = hostDraft,
+                        onValueChange = { hostDraft = it },
+                        label = { Text("Host") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1.4f),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = portDraft,
+                        onValueChange = { portDraft = it.filter(Char::isDigit).take(5) },
+                        label = { Text("Port") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.8f),
+                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            val parsedPort = portDraft.toIntOrNull() ?: 8080
+                            actions.onUpdatePocketPalEndpoint(hostDraft.trim(), parsedPort)
+                        },
+                    ) { Text("Save") }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        placeholder = { Text(if (pp.hasApiKey) "API key saved (encrypted)" else "Optional Bearer API key") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            if (apiKeyDraft.isNotBlank()) {
+                                actions.onSavePocketPalApiKey(apiKeyDraft)
+                                apiKeyDraft = ""
+                            }
+                        },
+                    ) { Text("Save") }
+                }
+                if (pp.hasApiKey) {
+                    androidx.compose.material3.TextButton(onClick = actions::onClearPocketPalApiKey) {
+                        Text("Clear PocketPal API key")
+                    }
+                }
+                pp.capabilitySummary.take(4).forEach { note ->
+                    Text(
+                        text = "• $note",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = semantic.subtleBorder)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Real Screen Perception (MediaProjection — explicit per-session OS consent)
+                Text(
+                    text = "Screen Perception (MediaProjection)",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = "State: ${settings.screenCaptureState.name} • Explicit OS consent per session. Frames stay volatile in RAM (1 fps adaptive).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (settings.screenCaptureState) {
+                        com.soham.skydive.perception.ScreenCaptureState.ACTIVE -> {
+                            OutlinedButton(onClick = actions::onPauseScreenSharing, modifier = Modifier.weight(1f)) {
+                                Text("Pause")
+                            }
+                            Button(
+                                onClick = actions::onStopScreenSharing,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = semantic.coral, contentColor = Color.White),
+                            ) { Text("Stop Sharing") }
+                        }
+                        com.soham.skydive.perception.ScreenCaptureState.PAUSED -> {
+                            Button(onClick = actions::onResumeScreenSharing, modifier = Modifier.weight(1f)) {
+                                Text("Resume")
+                            }
+                            OutlinedButton(onClick = actions::onStopScreenSharing, modifier = Modifier.weight(1f)) {
+                                Text("Stop")
+                            }
+                        }
+                        else -> {
+                            Button(onClick = actions::onStartScreenSharing, modifier = Modifier.weight(1f)) {
+                                Text("Start Screen Sharing")
+                            }
+                            OutlinedButton(onClick = actions::onPickImageForAnalysis, modifier = Modifier.weight(1f)) {
+                                Text("Inspect Image")
+                            }
+                        }
+                    }
+                }
             }
         }
 

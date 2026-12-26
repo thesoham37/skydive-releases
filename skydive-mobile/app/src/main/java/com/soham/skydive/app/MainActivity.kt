@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
@@ -21,11 +22,12 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
- * Edge-to-edge single-activity host for SKYDIVE MOBILE (V2).
+ * Edge-to-edge single-activity host for SKYDIVE MOBILE.
  *
- * Owns Activity-scoped launchers (SAF document picker, overlay settings intent, share sheet,
- * explicit `RECORD_AUDIO` runtime permission), the privacy-first [AndroidOnDeviceVoiceProvider],
- * and renders [SkydiveAppShell] driven by [SkydiveViewModel].
+ * Owns Activity-scoped launchers (SAF `.gguf` picker, overlay settings intent, share sheet,
+ * explicit `RECORD_AUDIO` runtime permission, per-session `MediaProjection` consent,
+ * and gallery image picker), on-device voice & offline TTS lifecycles, and foreground
+ * PocketPal AI connectivity monitoring.
  */
 class MainActivity : ComponentActivity() {
 
@@ -56,6 +58,25 @@ class MainActivity : ComponentActivity() {
             voiceProvider?.startListening()
         } else {
             startVoiceAfterPermission = false
+        }
+    }
+
+    private val screenCaptureConsentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == RESULT_OK && data != null) {
+            viewModel.handleScreenCaptureConsentResult(result.resultCode, data)
+        } else {
+            viewModel.handleScreenCaptureCancelled()
+        }
+    }
+
+    private val pickImageLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.handleImageSelected(uri)
         }
     }
 
@@ -94,8 +115,6 @@ class MainActivity : ComponentActivity() {
                 viewModel.hostEvents.collect { event ->
                     when (event) {
                         SkydiveHostEvent.LaunchSafDocumentPicker -> {
-                            // Use */* so Android SAF shows .gguf files even when providers lack a custom MIME type;
-                            // LocalSafRepositoryAdapter strictly enforces extension and GGUF header checks.
                             openGgufDocumentLauncher.launch(arrayOf("*/*"))
                         }
 
@@ -119,6 +138,21 @@ class MainActivity : ComponentActivity() {
 
                         SkydiveHostEvent.StopVoiceListening -> {
                             voiceProvider?.cancel()
+                        }
+
+                        SkydiveHostEvent.LaunchMediaProjectionConsent -> {
+                            val consentIntent = appContainer.screenPerceptionEngine.createConsentIntent()
+                            if (consentIntent != null) {
+                                screenCaptureConsentLauncher.launch(consentIntent)
+                            } else {
+                                viewModel.handleScreenCaptureCancelled("MediaProjection unavailable on this device.")
+                            }
+                        }
+
+                        SkydiveHostEvent.LaunchImagePicker -> {
+                            pickImageLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
                         }
 
                         is SkydiveHostEvent.SetOrbServiceRunning -> {
@@ -153,6 +187,16 @@ class MainActivity : ComponentActivity() {
         handleOrbLaunchIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        appContainer.pocketPalManager.startMonitoring()
+    }
+
+    override fun onStop() {
+        appContainer.pocketPalManager.stopMonitoring()
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -163,6 +207,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshOverlayPermissionStatus()
         viewModel.refreshVoiceAndTokenStatus()
+        // Auto-reconnect when user returns from PocketPal AI after downloading/loading a model.
+        viewModel.onRefreshPocketPal()
     }
 
     override fun onDestroy() {

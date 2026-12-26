@@ -28,10 +28,11 @@ SKYDIVE MOBILE is designed around a **local-first, privacy-first** guarantee: or
 | `android.permission.ACCESS_NETWORK_STATE` | **STRIPPED (`tools:node="remove"`)** | Declared | `offline` removes / `full` adds | In `full`, enforces `Wi-Fi only` download default before downloading large models. |
 | `android.permission.FOREGROUND_SERVICE_DATA_SYNC` | **Not declared** | Declared | `full/AndroidManifest.xml` | Android 14/15 FGS type for user-initiated resumable model downloads. |
 | `android.permission.BIND_ACCESSIBILITY_SERVICE` | **Not declared** | **Not declared** | — | Explicitly excluded; see §5 below. |
-| `android.permission.RECORD_AUDIO` | **Not declared** | **Not declared** | — | Voice is deferred; mic is never accessed in Local Core. |
-| `android.permission.CAMERA` | **Not declared** | **Not declared** | — | Camera is never accessed in Local Core. |
+| `android.permission.RECORD_AUDIO` | Declared (runtime opt-in) | Declared (runtime opt-in) | `main/AndroidManifest.xml` | On-device `SpeechRecognizer` voice commands only; never uploads audio silently. |
+| `android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION` | Declared (per-session consent) | Declared (per-session consent) | `main/AndroidManifest.xml` | User-initiated `ScreenCaptureService` (`mediaProjection` FGS); volatile RAM only, zero disk writes. |
+| `android.permission.CAMERA` | **Not declared** | **Not declared** | — | Camera is never accessed. |
 
-Transport policy: `android:usesCleartextTraffic="false"` in both flavors. `full` additionally applies `res/xml/network_security_config.xml` (`cleartextTrafficPermitted="false"`, system trust anchors only).
+Transport policy: external hosts are **strictly TLS-only** (`<base-config cleartextTrafficPermitted="false">` in `res/xml/network_security_config.xml`). Plain HTTP cleartext is permitted **only** for loopback (`127.0.0.1` and `localhost`) in the `full` flavor to communicate with PocketPal AI's local API server on the same device. `offline` removes `INTERNET` entirely.
 
 ---
 

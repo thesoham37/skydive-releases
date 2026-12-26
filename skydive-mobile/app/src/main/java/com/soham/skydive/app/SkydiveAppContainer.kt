@@ -141,7 +141,78 @@ class SkydiveAppContainer(context: Context) : AutoCloseable {
         )
     }
 
-    val inferenceGateway: LlamaCppInferenceGateway by lazy {
+    @Volatile
+    private var pocketPalCreated = false
+
+    @Volatile
+    private var screenPerceptionCreated = false
+
+    @Volatile
+    private var ttsCreated = false
+
+    // PocketPal AI PRIMARY model-management & inference engine
+    val pocketPalManager: com.soham.skydive.pocketpal.PocketPalIntegrationManager by lazy {
+        pocketPalCreated = true
+        com.soham.skydive.pocketpal.PocketPalIntegrationManager(
+            context = appContext,
+            secureTokenStore = secureTokenStore,
+            scope = containerScope,
+        )
+    }
+
+    // Native llama.cpp BACKUP provider
+    val nativeProvider: com.soham.skydive.provider.NativeInferenceProvider by lazy {
+        com.soham.skydive.provider.NativeInferenceProvider(
+            runtime = llamaCppRuntime,
+            orchestrator = orchestrator,
+        )
+    }
+
+    // Unified controlled-failover router (PocketPal PRIMARY -> Native BACKUP)
+    val providerRouter: com.soham.skydive.provider.ProviderRouter by lazy {
+        com.soham.skydive.provider.ProviderRouter(
+            primaryProvider = pocketPalManager.provider,
+            backupProvider = nativeProvider,
+            extraProviders = listOf(
+                com.soham.skydive.provider.FutureCompatibleProvider(
+                    displayName = "Local Vision Adapter (Planned)",
+                    reason = "No bundled vision-language adapter active yet",
+                ),
+            ),
+        )
+    }
+
+    val multimodalGateway: com.soham.skydive.multimodal.SkydiveMultimodalGateway by lazy {
+        com.soham.skydive.multimodal.SkydiveMultimodalGateway(
+            context = appContext,
+            providerRouter = providerRouter,
+        )
+    }
+
+    val screenPerceptionEngine: com.soham.skydive.perception.ScreenPerceptionEngine by lazy {
+        screenPerceptionCreated = true
+        com.soham.skydive.perception.ScreenPerceptionEngine(appContext)
+    }
+
+    val ttsController: com.soham.skydive.voice.AndroidOfflineTtsController by lazy {
+        ttsCreated = true
+        com.soham.skydive.voice.AndroidOfflineTtsController(appContext)
+    }
+
+    val saieOrchestrator: com.soham.skydive.saie.SaieOrchestrator by lazy {
+        com.soham.skydive.saie.SaieOrchestrator(
+            providerRouter = providerRouter,
+            multimodalGateway = multimodalGateway,
+        )
+    }
+
+    // Router-backed InferenceGateway (PocketPal PRIMARY, Native llama.cpp BACKUP)
+    val inferenceGateway: com.soham.skydive.session.InferenceGateway by lazy {
+        com.soham.skydive.saie.RouterBackedInferenceGateway(providerRouter)
+    }
+
+    // Direct native gateway retained for local-only operations/benchmarking
+    val nativeInferenceGateway: LlamaCppInferenceGateway by lazy {
         LlamaCppInferenceGateway(
             runtime = llamaCppRuntime,
             orchestrator = orchestrator,
@@ -175,12 +246,12 @@ class SkydiveAppContainer(context: Context) : AutoCloseable {
         DiagnosticsExporter()
     }
 
-    // Encrypted token store (Keystore AES-256-GCM; optional for gated/private HF repos only)
+    // Encrypted token store (Keystore AES-256-GCM; optional for gated/private HF repos & PocketPal API key)
     val secureTokenStore: com.soham.skydive.security.SecureTokenStore by lazy {
         com.soham.skydive.security.SecureTokenStore(appContext)
     }
 
-    // V2 Hybrid Autonomous Planner & Executor (reuses existing TaskManager, MemoryRepository, ActionBroker, InferenceGateway)
+    // V2 Hybrid Autonomous Planner & Executor (reuses existing TaskManager, MemoryRepository, ActionBroker, SAIE router)
     val naturalLanguagePlanner: com.soham.skydive.autonomy.NaturalLanguagePlanner by lazy {
         com.soham.skydive.autonomy.NaturalLanguagePlanner(
             inferenceGateway = inferenceGateway,
@@ -388,6 +459,15 @@ class SkydiveAppContainer(context: Context) : AutoCloseable {
     override fun close() {
         if (sessionEngineCreated) {
             runCatching { sessionEngine.close() }
+        }
+        if (pocketPalCreated) {
+            runCatching { pocketPalManager.close() }
+        }
+        if (screenPerceptionCreated) {
+            runCatching { screenPerceptionEngine.stopImmediate() }
+        }
+        if (ttsCreated) {
+            runCatching { ttsController.release() }
         }
         if (orchestratorCreated) {
             runCatching { orchestrator.close() }

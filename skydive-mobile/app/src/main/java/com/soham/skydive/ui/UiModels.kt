@@ -115,6 +115,23 @@ data class DeviceSummaryUi(
     val androidVersionLabel: String = "",
 )
 
+data class PocketPalUiState(
+    val status: com.soham.skydive.pocketpal.PocketPalConnectionStatus =
+        com.soham.skydive.pocketpal.PocketPalConnectionStatus.DISCONNECTED,
+    val host: String = com.soham.skydive.pocketpal.PocketPalConstants.DEFAULT_HOST,
+    val port: Int = com.soham.skydive.pocketpal.PocketPalConstants.DEFAULT_PORT,
+    val isAppInstalled: Boolean = false,
+    val loadedModelId: String? = null,
+    val hasApiKey: Boolean = false,
+    val lastLatencyMs: Long? = null,
+    val activeProviderLabel: String = "PocketPal AI",
+    val isUsingFallback: Boolean = false,
+    val statusDetail: String = "Not checked yet",
+    val troubleshootingHint: String? = null,
+    val capabilitySummary: List<String> = emptyList(),
+    val handoffNote: String? = null,
+)
+
 data class SettingsUiState(
     val orbEnabled: Boolean = false,
     val orbState: OrbState = OrbState.IDLE,
@@ -127,6 +144,9 @@ data class SettingsUiState(
     val hasHuggingFaceToken: Boolean = false,
     val autonomousMode: com.soham.skydive.autonomy.AutonomousExecutionMode =
         com.soham.skydive.autonomy.AutonomousExecutionMode.HYBRID_AUTO_LOW_RISK,
+    val pocketPal: PocketPalUiState = PocketPalUiState(),
+    val screenCaptureState: com.soham.skydive.perception.ScreenCaptureState =
+        com.soham.skydive.perception.ScreenCaptureState.STOPPED,
     val deviceSummary: DeviceSummaryUi = DeviceSummaryUi(),
 )
 
@@ -141,6 +161,8 @@ data class SkydiveUiState(
     val isVoiceListening: Boolean = false,
     val voiceTranscript: String = "",
     val voiceStatusDetail: String = "",
+    val screenCaptureActive: Boolean = false,
+    val pocketPalStatus: PocketPalUiState = PocketPalUiState(),
     val autonomousProgress: com.soham.skydive.autonomy.AutonomousProgressSnapshot =
         com.soham.skydive.autonomy.AutonomousProgressSnapshot(),
     val tasks: List<TaskUi> = emptyList(),
@@ -178,6 +200,21 @@ interface SkydiveUiActions {
     fun onRejectAutonomousStep() {}
     fun onDismissAutonomousCard() {}
     fun onSetAutonomousMode(mode: com.soham.skydive.autonomy.AutonomousExecutionMode) {}
+
+    // PocketPal AI PRIMARY engine controls
+    fun onRefreshPocketPal() {}
+    fun onOpenPocketPalApp() {}
+    fun onOpenModelInPocketPal(repoId: String, filename: String? = null) {}
+    fun onUpdatePocketPalEndpoint(host: String, port: Int) {}
+    fun onSavePocketPalApiKey(apiKey: String) {}
+    fun onClearPocketPalApiKey() {}
+
+    // Screen Perception & Multimodal attachments
+    fun onStartScreenSharing() {}
+    fun onPauseScreenSharing() {}
+    fun onResumeScreenSharing() {}
+    fun onStopScreenSharing() {}
+    fun onPickImageForAnalysis() {}
 
     // Optional Hugging Face token (encrypted via Keystore; never required for public ungated models)
     fun onSaveHuggingFaceToken(token: String) {}

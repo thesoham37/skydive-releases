@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Strict TLS-only policy for the `full` flavor Model Hub requests. -->
+    <!-- Strict TLS-only policy for all external hosts in the `full` flavor. -->
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+
+    <!--
+      Allow loopback-only cleartext HTTP strictly for PocketPal AI's official
+      OpenAI-compatible Local API Server (default http://127.0.0.1:8080).
+      External network hosts remain strictly HTTPS-only.
+    -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
 </network-security-config>

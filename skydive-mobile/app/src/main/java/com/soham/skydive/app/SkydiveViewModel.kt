@@ -122,6 +122,8 @@ sealed interface SkydiveHostEvent {
     data object RequestMicPermission : SkydiveHostEvent
     data object StartVoiceListening : SkydiveHostEvent
     data object StopVoiceListening : SkydiveHostEvent
+    data object LaunchMediaProjectionConsent : SkydiveHostEvent
+    data object LaunchImagePicker : SkydiveHostEvent
     data class SetOrbServiceRunning(val enabled: Boolean) : SkydiveHostEvent
     data class SharePlainText(val title: String, val text: String) : SkydiveHostEvent
 }
@@ -212,6 +214,47 @@ class SkydiveViewModel(
     }
 
     private fun observeCoreStreams() {
+        // V2 PocketPal AI PRIMARY engine health & capability stream
+        viewModelScope.launch {
+            container.pocketPalManager.healthSnapshot.collect { snap ->
+                val cfg = container.pocketPalManager.config.value
+                val routerState = container.providerRouter.activeState.value
+                val ppUi = com.soham.skydive.ui.PocketPalUiState(
+                    status = snap.status,
+                    host = cfg.host,
+                    port = cfg.port,
+                    isAppInstalled = snap.isAppInstalled,
+                    loadedModelId = snap.loadedModel?.id,
+                    hasApiKey = container.pocketPalManager.connectionManager.hasApiKey(),
+                    lastLatencyMs = snap.lastLatencyMs,
+                    activeProviderLabel = routerState.activeProviderName,
+                    isUsingFallback = routerState.isUsingFallback,
+                    statusDetail = snap.detail,
+                    troubleshootingHint = snap.troubleshootingHint,
+                    capabilitySummary = container.pocketPalManager.capabilityNotes.value,
+                    handoffNote = container.pocketPalManager.lastHandoffNote.value,
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        pocketPalStatus = ppUi,
+                        settings = state.settings.copy(pocketPal = ppUi),
+                    )
+                }
+            }
+        }
+
+        // Screen Perception (MediaProjection) live state
+        viewModelScope.launch {
+            com.soham.skydive.perception.ScreenPerceptionBridge.state.collect { screenSnap ->
+                _uiState.update { state ->
+                    state.copy(
+                        screenCaptureActive = screenSnap.state == com.soham.skydive.perception.ScreenCaptureState.ACTIVE,
+                        settings = state.settings.copy(screenCaptureState = screenSnap.state),
+                    )
+                }
+            }
+        }
+
         // V2 Hybrid Autonomous Execution live progress
         viewModelScope.launch {
             container.autonomousExecutor.progress.collect { snap ->
@@ -844,6 +887,145 @@ class SkydiveViewModel(
         showSnackbar("Saved Hugging Face token cleared")
     }
 
+    // -------------------------------------------------------------------------
+    // PocketPal AI PRIMARY Engine & Screen Perception Actions
+    // -------------------------------------------------------------------------
+
+    override fun onRefreshPocketPal() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val snap = container.pocketPalManager.reconnectAndRefresh()
+            container.providerRouter.selectProvider(com.soham.skydive.provider.RequiredModality.TEXT)
+            val routerState = container.providerRouter.activeState.value
+            val ppUi = com.soham.skydive.ui.PocketPalUiState(
+                status = snap.status,
+                host = container.pocketPalManager.config.value.host,
+                port = container.pocketPalManager.config.value.port,
+                isAppInstalled = snap.isAppInstalled,
+                loadedModelId = snap.loadedModel?.id,
+                hasApiKey = container.pocketPalManager.connectionManager.hasApiKey(),
+                lastLatencyMs = snap.lastLatencyMs,
+                activeProviderLabel = routerState.activeProviderName,
+                isUsingFallback = routerState.isUsingFallback,
+                statusDetail = snap.detail,
+                troubleshootingHint = snap.troubleshootingHint,
+                capabilitySummary = container.pocketPalManager.capabilityNotes.value,
+                handoffNote = container.pocketPalManager.lastHandoffNote.value,
+            )
+            _uiState.update { state ->
+                state.copy(
+                    pocketPalStatus = ppUi,
+                    settings = state.settings.copy(pocketPal = ppUi),
+                )
+            }
+        }
+    }
+
+    override fun onOpenPocketPalApp() {
+        val opened = container.pocketPalManager.modelManager.openPocketPalApp()
+        val note = container.pocketPalManager.lastHandoffNote.value
+        if (opened) {
+            showSnackbar(note ?: "Opened PocketPal AI")
+        } else {
+            showError(note ?: "PocketPal AI (com.pocketpalai) is not installed.")
+        }
+    }
+
+    override fun onOpenModelInPocketPal(repoId: String, filename: String?) {
+        val opened = container.pocketPalManager.modelManager.handoffModelDownloadToPocketPal(repoId, filename)
+        val note = container.pocketPalManager.lastHandoffNote.value
+        if (opened) {
+            showSnackbar(note ?: "Opened $repoId in PocketPal Hub")
+        } else {
+            showError(note ?: "PocketPal AI (com.pocketpalai) is not installed.")
+        }
+    }
+
+    override fun onUpdatePocketPalEndpoint(host: String, port: Int) {
+        val updated = container.pocketPalManager.config.value.copy(host = host, port = port)
+        val res = container.pocketPalManager.connectionManager.updateConfig(updated)
+        if (res.isSuccess) {
+            showSnackbar("PocketPal endpoint updated to ${updated.baseUrl}")
+            onRefreshPocketPal()
+        } else {
+            showError(res.exceptionOrNull()?.message ?: "Invalid PocketPal endpoint")
+        }
+    }
+
+    override fun onSavePocketPalApiKey(apiKey: String) {
+        val res = container.pocketPalManager.connectionManager.saveApiKey(apiKey)
+        if (res.isSuccess) {
+            showSnackbar("PocketPal API key encrypted & saved via Android Keystore")
+            onRefreshPocketPal()
+        } else {
+            showError("Failed to save PocketPal API key: ${res.exceptionOrNull()?.message}")
+        }
+    }
+
+    override fun onClearPocketPalApiKey() {
+        container.pocketPalManager.connectionManager.clearApiKey()
+        showSnackbar("Saved PocketPal API key cleared")
+        onRefreshPocketPal()
+    }
+
+    override fun onStartScreenSharing() {
+        _hostEvents.tryEmit(SkydiveHostEvent.LaunchMediaProjectionConsent)
+    }
+
+    override fun onPauseScreenSharing() {
+        container.screenPerceptionEngine.pause()
+    }
+
+    override fun onResumeScreenSharing() {
+        container.screenPerceptionEngine.resume()
+    }
+
+    override fun onStopScreenSharing() {
+        container.screenPerceptionEngine.stopImmediate()
+        showSnackbar("Screen sharing stopped & volatile frame released")
+    }
+
+    fun handleScreenCaptureConsentResult(resultCode: Int, data: Intent) {
+        val started = container.screenPerceptionEngine.startWithConsent(resultCode, data)
+        if (started) {
+            showSnackbar("Screen sharing active (volatile RAM only, 1 fps adaptive)")
+        } else {
+            showError("Could not start MediaProjection screen capture.")
+        }
+    }
+
+    fun handleScreenCaptureCancelled(reason: String = "Screen sharing consent cancelled.") {
+        showSnackbar(reason)
+    }
+
+    override fun onPickImageForAnalysis() {
+        _hostEvents.tryEmit(SkydiveHostEvent.LaunchImagePicker)
+    }
+
+    fun handleImageSelected(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val summary = container.multimodalGateway.inspectImage(uri)
+            val routeResult = container.multimodalGateway.route(
+                input = com.soham.skydive.multimodal.MultimodalInput.Image(
+                    uri = uri,
+                    widthPx = summary.widthPx,
+                    heightPx = summary.heightPx,
+                    mimeType = summary.mimeType,
+                ),
+                history = emptyList(),
+                systemInstruction = "",
+            )
+            when (routeResult) {
+                is com.soham.skydive.multimodal.MultimodalRouteResult.UnsupportedModality -> {
+                    showError("${routeResult.message} ${routeResult.hint}")
+                }
+
+                is com.soham.skydive.multimodal.MultimodalRouteResult.Streaming -> {
+                    showSnackbar("Image ready for ${routeResult.selection.provider.displayName}")
+                }
+            }
+        }
+    }
+
     override fun onNewConversation() {
         viewModelScope.launch(Dispatchers.IO) {
             val activeModelKey = container.orchestrator.activeModelState.value.modelKey
@@ -1260,6 +1442,19 @@ class SkydiveViewModel(
             )
         }
         pushRoute(ModelHubRoute.MODEL_DETAILS)
+    }
+
+    override fun onOpenInPocketPal(modelKey: String) {
+        val discovered = discoveredModelsMap[modelKey]
+        if (discovered == null) {
+            showError("Model metadata not found for PocketPal handoff.")
+            return
+        }
+        val repoId = discovered.repoId.ifBlank { discovered.modelKey }
+        val ggufFile = discovered.files.firstOrNull {
+            it.relativePath.lowercase(Locale.US).endsWith(".gguf")
+        }?.relativePath?.substringAfterLast('/')
+        onOpenModelInPocketPal(repoId = repoId, filename = ggufFile)
     }
 
     override fun onOpenCompatibility(modelKey: String) {

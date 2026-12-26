@@ -350,4 +350,5 @@ interface ModelHubActions {
     fun onCancelQueuedTask(taskId: String) {}
     fun onRunBenchmark(modelKey: String?) {}
     fun onExportRedactedDiagnostics(redactedPayload: String) {}
+    fun onOpenInPocketPal(modelKey: String) {}
 }

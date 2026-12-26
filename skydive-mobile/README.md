@@ -8,15 +8,16 @@
 
 ---
 
-## Current Build & Test Status
+## Current Build & Test Status (`v0.3.0-alpha`, `versionCode 3`)
 
 | Artifact / Suite | Current Status | Notes |
 |---|---|---|
-| `offlineDebug` APK (`com.soham.skydive.offline`) | Built (`36,522,273` B / `35M`) with native `libskydive_llama.so` (`arm64-v8a`, `x86_64`) | `app/build/outputs/apk/offline/debug/app-offline-debug.apk` (end-to-end wired, `FloatingOrbService` registered) |
-| `fullDebug` APK (`com.soham.skydive`) | Built (`36,877,264` B / `36M`) with native `libskydive_llama.so` (`arm64-v8a`, `x86_64`) | `app/build/outputs/apk/full/debug/app-full-debug.apk` (end-to-end wired, `FloatingOrbService` registered) |
-| Native `llama.cpp v1.2.0` (`libskydive_llama.so`) | Cross-compiled & ELF-verified | `arm64-v8a` (`6.0M` stripped) & `x86_64` (`6.7M` stripped), 16 KB page-aligned, 8/8 JNI exports |
-| Unit, manifest & Robolectric DB tests | `offline`: **`65/65`** passed (14 classes); `full`: **`74/74`** passed (16 classes) | `./gradlew :app:testOfflineDebugUnitTest :app:testFullDebugUnitTest` (0 fail, 0 err, 0 skip); includes `OfflineManifestContractTest`, `FullManifestContractTest`, and `SkydiveDatabaseIntegrationTest` |
-| On-device / emulator inference test | Not yet run | No Android device/emulator or `.gguf` weights present in the build VM |
+| `offlineDebug` APK (`com.soham.skydive.offline`) | Built (`36,719,648` B / `35.0 MiB`) with native `libskydive_llama.so` (`arm64-v8a`, `x86_64`) | `app/build/outputs/apk/offline/debug/app-offline-debug.apk` (zero `INTERNET`, zero `okhttp3` in DEX) |
+| `fullDebug` APK (`com.soham.skydive`) | Built (`37,138,445` B / `35.4 MiB`) with native `libskydive_llama.so` (`arm64-v8a`, `x86_64`) | `app/build/outputs/apk/full/debug/app-full-debug.apk` (PocketPal localhost HTTP + TLS-only external HF) |
+| Native `llama.cpp v1.2.0` (`libskydive_llama.so`) | Cross-compiled & ELF-verified | `arm64-v8a` & `x86_64`, 16 KB page-aligned, 8/8 JNI exports |
+| Unit, MockWebServer, manifest & Robolectric DB tests | `offline`: **`76/76`** passed (16 classes); `full`: **`88/88`** passed (19 classes) | `./gradlew :app:testOfflineDebugUnitTest :app:testFullDebugUnitTest` (0 fail, 0 err, 0 skip); includes `PocketPalAndProviderRouterTest` (5/5) and `FullPocketPalTransportTest` (3/3) |
+| Android Lint (`lintOfflineDebug`) | Passed (`0` errors, `95` warnings) | HTML/XML reports generated cleanly |
+| On-device / live PocketPal inference test | Not yet run | No Android device/emulator, PocketPal runtime, or `.gguf` weights present in the build VM |
 
 Allowed factual status labels used across this repository match Master Prompt §14:
 `implemented and tested`, `implemented but not device-tested`, `partially implemented`, `planned`, `blocked`.
@@ -28,25 +29,28 @@ Allowed factual status labels used across this repository match Master Prompt §
 | Capability | Status | Details |
 |---|---|---|
 | Clean-room Android project & `offline`/`full` flavors | `implemented and tested` | AGP `8.6.1`, Gradle `8.8`, Kotlin `2.0.21`, `minSdk 26`, `compileSdk`/`targetSdk 35`, version catalog (`gradle/libs.versions.toml`) |
-| Native `llama.cpp v1.2.0` + GGUF JNI bridge | `implemented but not device-tested` | Pinned commit `7b923e60af99239b876f33c192b736623ab573cf`, static `llama`+`ggml`, CPU-only baseline, 16 KB aligned, no device inference run yet |
-| Floating assistant orb (7 states, draggable, edge-snap) | `implemented but not device-tested` | `FloatingOrbService` + `FloatingOrbView` + `OrbPositionStore` (`7/7` unit tests passed; overlay UI not yet device-tested) |
-| Local-first streaming chat UI & single Stop control | `implemented but not device-tested` | Compose `ChatScreen`, honest no-GGUF empty state, zero fake AI responses |
+| **PocketPal AI primary engine integration (`v1.25.1` API)** | `implemented and tested` | `PocketPalIntegrationManager`, `ConnectionManager`, `ModelManager`, `CapabilityRegistry`, `HealthMonitor`, `InferenceBridge`, `PocketPalProvider`, persistent pooled OkHttp SSE client (`full` only), Keystore API key, `pocketpal://hub/run` deep link handoff. Tested via unit + `MockWebServer` (`8/8` on `full`). Live PocketPal app round-trip not yet device-tested |
+| **Unified `InferenceProvider` & failover `ProviderRouter`** | `implemented and tested` | PRIMARY = `PocketPalProvider`, BACKUP = `NativeInferenceProvider` (`llama.cpp`), EXTENSIBLE = `FutureCompatibleProvider`. Never silently downgrades vision/audio requests to a text-only provider (`PocketPalAndProviderRouterTest`) |
+| **SAIE orchestrator & Multimodal Gateway** | `implemented and tested` | `SaieOrchestrator`, `RouterBackedInferenceGateway`, `SkydiveMultimodalGateway` (validates model modality before dispatch; honestly explains PocketPal v1.25.1 `HTTP 400` text-only API limit for images/audio/tools) |
+| **Screen Perception (`MediaProjection` FGS)** | `implemented but not device-tested` | `ScreenPerceptionEngine` + `ScreenCaptureService` (`foregroundServiceType="mediaProjection"`), per-session consent, 1 fps adaptive downscaled luma-fingerprint dedupe, volatile RAM only, Start/Pause/Resume/Stop controls |
+| Native `llama.cpp v1.2.0` + GGUF JNI bridge (backup engine) | `implemented but not device-tested` | Pinned commit `7b923e60af99239b876f33c192b736623ab573cf`, static `llama`+`ggml`, CPU-only baseline, 16 KB aligned, no device inference run yet |
+| Floating assistant orb (7 states, single/double tap) | `implemented but not device-tested` | Single tap opens compact menu; double tap triggers on-device voice command; draggable edge-snap overlay (`7/7` unit tests) |
+| Hybrid autonomous execution (V2) | `implemented and tested` | `NaturalLanguagePlanner` + `AutonomousExecutor`, pauses on sensitive/irreversible actions, Pause/Resume/Cancel + live step progress |
+| On-device voice input (ASR) & offline TTS | `implemented but not device-tested` | `AndroidOnDeviceVoiceProvider` (`SpeechRecognizer`, zero silent upload) + `AndroidOfflineTtsController` (prefers offline voices only) |
+| Local-first streaming chat UI & single Stop control | `implemented but not device-tested` | Compose `ChatScreen`, PocketPal/Active Provider status strip (`Sync`, `Screen ON`), image-attach capability check button, honest no-model empty state |
 | Session engine (13 states → 7 orb states) & cancellation | `implemented and tested` | `DefaultSessionEngine`, `SessionStateMachine` (`6/6` tests), `CancellationCoordinator` |
-| Persistent conversations, FTS4 memory & task journal | `implemented and tested` | 16 Room entities, exported schema v1, `SkydiveMigrations`, `ContextAssembler` (`2/2`), `SkydiveDatabaseIntegrationTest` (`5/5` Robolectric; on-device DB persistence not yet device-tested) |
-| Fail-closed `ActionBroker` & `ActionProposal` v1 | `implemented and tested` | Strict JSON parser + approval gates (`6/6` tests); narrow official Android intents wired via `AndroidActionPlatformAdapter` in `SkydiveAppContainer` |
-| AMO Discovery (Local SAF + Hugging Face + Generic HTTPS) | `implemented and tested` | `HuggingFaceAdapterTest` (`8/8` MockWebServer tests on `full`); `LocalSafRepositoryAdapter` in both flavors |
-| 12-step secure installer & WorkManager recovery | `implemented and tested` | `ModelInstaller12StepTest` (`10/10` tests); WorkManager `ModelInstallWorker` wired with live `LlamaCppRuntime` test-load hook (not yet device-tested) |
+| Persistent conversations, FTS4 memory & task journal | `implemented and tested` | 16 Room entities, exported schema v1, `SkydiveMigrations`, `ContextAssembler` (`2/2`), `SkydiveDatabaseIntegrationTest` (`5/5` Robolectric) |
+| Fail-closed `ActionBroker` & `ActionProposal` v1 | `implemented and tested` | Strict JSON parser + approval gates (`6/6` tests); narrow official Android intents via `AndroidActionPlatformAdapter` |
+| AMO Discovery (Local SAF + public HF + Generic HTTPS) | `implemented and tested` | Public ungated HF browsing without auth token + Keystore-encrypted optional token; `ModelDetailsScreen` adds direct **Open in PocketPal AI Hub** handoff |
+| 12-step secure installer (9-stage UI) & WorkManager | `implemented and tested` | `ModelInstaller12StepTest` (`10/10` tests); WorkManager `ModelInstallWorker` with live `LlamaCppRuntime` test-load hook |
 | Device profiler, memory estimator & priority scheduler | `implemented and tested` | `MemoryBudgetEstimatorTest` (`5/5`), `CompatibilityEvaluatorTest` (`4/4`), `ResourceAwareSchedulerTest` (`5/5`), `LlamaCppRuntimeContractTest` (`4/4`) |
-| 9-screen AMO Model Hub UI | `implemented but not device-tested` | Discover, Details, Compatibility, Install Review, 12-step Progress, Library, Runtime Controls, Scheduler, Diagnostics |
-| Security: Keystore AES-256-GCM, redaction, path/hash/license checks | `implemented and tested` | `PathSafetyAndHashVerifierTest` (`5/5`), `DiagnosticRedactorTest` (`2/2`); `KeystoreCrypto` itself is `implemented but not device-tested` |
-| Latency tracking (`t0`–`t11`) & redacted diagnostics export | `implemented and tested` | `LatencyTrackerTest` (`3/3`), `BenchmarkHarness` (sets `isMeasured = true` only on real native inference) |
-| `offline` flavor zero-`INTERNET` isolation | `implemented and tested` | Verified by `OfflineManifestContractTest` (`1/1`) on merged `offlineDebug` manifest + `offlineDebugRuntimeClasspath` audit (zero OkHttp); `FullManifestContractTest` (`1/1`) verifies `fullDebug` |
+| 9-screen AMO Model Hub UI | `implemented but not device-tested` | Discover, Details, Compatibility, Install Review, Progress, Library, Runtime Controls, Scheduler, Diagnostics |
+| Security: Keystore AES-256-GCM, redaction, path/hash/license checks | `implemented and tested` | `PathSafetyAndHashVerifierTest` (`5/5`), `DiagnosticRedactorTest` (`2/2`), loopback-only HTTP policy (`127.0.0.1`/`localhost`) |
+| `offline` flavor zero-`INTERNET` isolation | `implemented and tested` | Verified by `OfflineManifestContractTest` + zero `okhttp3` DEX audit; `FullManifestContractTest` verifies `fullDebug` |
 | Brand logo & adaptive launcher icons | `implemented and tested` | `skydive_logo.png` + adaptive/legacy mipmaps visually verified |
-| On-device voice input/output (ASR / TTS) | `planned` | Inactive contracts in `capture/CaptureContracts.kt`; disabled label in Settings |
-| Screen understanding (`MediaProjection` + VLM/OCR) | `planned` | Inactive contract in `capture/CaptureContracts.kt`; disabled label in Settings |
 | GPU/NPU acceleration (Vulkan / OpenCL / KleidiAI) | `planned` | Disabled in baseline build (`Vulkan=0`, `OpenCL=0`, `nGpuLayers` clamped to `0`) |
-| `LiteRT-LM` & `ONNX Runtime` adapters | `planned` | Inactive `PlannedUnavailableRuntime` descriptors only |
-| Real device benchmarks (Redmi 13 5G, 2GB–8GB+) | `blocked` | Blocked in build VM: no physical device, emulator, or `.gguf` weights available |
+| `LiteRT-LM` & `ONNX Runtime` adapters | `planned` | Inactive `PlannedUnavailableRuntime` / `FutureCompatibleProvider` descriptors only |
+| Real device benchmarks (Redmi 13 5G, 2GB–8GB+) | `blocked` | Blocked in build VM: no physical device, emulator, PocketPal runtime, or `.gguf` weights available |
 
 ---
 
